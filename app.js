@@ -79,7 +79,7 @@ function sfx(kind) {
 }
 
 /* ---------------- game metadata ---------------- */
-var GAME_ORDER = (window.BH_CATALOG && BH_CATALOG.GAMES ? BH_CATALOG.GAMES.map(function (g) { return g.key; }) : ['gomoku', 'othello', 'yacht', 'gems', 'liar', 'werewolf', 'citadel', 'spyfall', 'liarbar', 'court', 'letter', 'sixline', 'muffin', 'roach', 'uno', 'casino', 'code', 'chess']);
+var GAME_ORDER = (window.BH_CATALOG && BH_CATALOG.GAMES ? BH_CATALOG.GAMES.map(function (g) { return g.key; }) : ['gomoku', 'othello', 'yacht', 'gems', 'liar', 'werewolf', 'citadel', 'spyfall', 'liarbar', 'court', 'letter', 'sixline', 'muffin', 'roach', 'uno', 'casino', 'code', 'chess', 'worldtrip', 'tilemeld', 'sheriff']);
 var GAME_INFO = {
   gomoku:   { name: '오목',        emoji: '⚫', tag: '2인',    desc: '15×15 · 5목 승부 · 무르기 1회' },
   othello:  { name: '오셀로',      emoji: '⚪', tag: '2인',    desc: '8×8 · 돌 뒤집기 · 합법수 힌트' },
@@ -98,7 +98,10 @@ var GAME_INFO = {
   uno:      { name: '컬러 원카드', emoji: '🌈', tag: '1~10인', desc: '우노(Uno) 방식 · 4색 0~9·스킵·리버스·+2·와일드·+4 · 원카드 선언 · +2/+4 누적 스택' },
   casino:   { name: '카지노 다이스', emoji: '🎰', tag: '1~6인', desc: '라스베가스(Las Vegas) 방식 · 주사위 8개 · 6곳 카지노 지폐 · 4라운드 · 동률 상쇄 후 독식' },
   code:     { name: '비밀 코드',   emoji: '🔐', tag: '1~4인',  desc: '다빈치 코드 방식 · 흑/백 0~11 24장 · 자동 오름차순 정렬 · 맞히면 공개+계속, 틀리면 뽑은 타일 공개' },
-  chess:    { name: '체스',        emoji: '♞', tag: '1~2인',  desc: '체스(Chess) 방식 · 체크/체크메이트/스테일메이트 · 캐슬링·앙파상·승격 · 3회 동형/50수 무승부' }
+  chess:    { name: '체스',        emoji: '♞', tag: '1~2인',  desc: '체스(Chess) 방식 · 체크/체크메이트/스테일메이트 · 캐슬링·앙파상·승격 · 3회 동형/50수 무승부' },
+  worldtrip: { name: '세계일주 보드', emoji: '🌍', tag: '1~4인', desc: '부루마불 방식 · 28칸 트랙 · 도시 18곳 6색 그룹 · 무인도·황금열쇠 14종·우주여행·올림픽 · 출발 자금 100만원 · 15라운드' },
+  tilemeld: { name: '타일 멜드',   emoji: '🧩', tag: '1~4인',  desc: '루미큐브 방식 · 4색 1~13 × 2 + 조커 2 = 106타일 · 그룹/런 · 최초 30점 · 테이블 재배치' },
+  sheriff:  { name: '황야의 보안관', emoji: '🤠', tag: '1~7인', desc: '뱅! 방식 · 역할 배분 · 원형 거리 + 무기 사거리(1~5)·조준경·야생마 · 빵!/빗나감!/맥주/통/다이너마이트/감옥 등 22종 카드' }
 };
 var WW_ROLE_ORDER = ['wolf', 'minion', 'seer', 'robber', 'troublemaker', 'insomniac', 'hunter', 'tanner', 'villager'];
 var WW_NIGHT_INFO = {
@@ -118,7 +121,8 @@ function freshUi() {
     homeQ: '', homeGenre: 'all', homePlayers: 0, homeOnlyAvail: true,
     sfGuess: '', lbSel: [], ctAct: '', ctKeep: [], ltSel: null, mfCard: null,
     rqCard: null, rqTo: null, rqClaim: null, unoSel: null, unoColor: null, unoDeclare: true,
-    cdTgt: null, chSel: null, chPromo: null
+    cdTgt: null, chSel: null, chPromo: null,
+    tm: null, shSel: null, shDisc: []
   };
 }
 var App = {
@@ -301,6 +305,7 @@ function onRoomChanged(prev, room) {
     App.ui.lbSel = []; App.ui.ctAct = ''; App.ui.ctKeep = []; App.ui.ltSel = null; App.ui.mfCard = null;
     App.ui.rqCard = null; App.ui.rqTo = null; App.ui.rqClaim = null; App.ui.unoSel = null; App.ui.unoColor = null;
     App.ui.cdTgt = null; App.ui.chSel = null; App.ui.chPromo = null;
+    App.ui.tm = null; App.ui.shSel = null; App.ui.shDisc = [];
     var s = room.state;
     if (!s || s.phase !== 'guess') App.ui.guess = '';
     if (!s || s.phase !== 'spyGuess') App.ui.sfGuess = '';
@@ -319,7 +324,8 @@ function turnSig(room) {
     s.hasDrawn ? (s.hasDrawn + ':' + s.drawnCard) : '', s.unoPending, s.unoDeclared ? s.unoDeclared.map(function (d) { return d ? 1 : 0; }).join('') : '',
     s.drawStack, s.dir, s.rolled ? s.rolled.length : '', s.starter,
     s.drawn == null ? '-' : s.drawn, s.guessedRight ? 1 : 0,
-    s.lastMove ? (s.lastMove.from + '-' + s.lastMove.to) : '', s.history ? s.history.length : '', s.check ? 1 : 0, s.status || ''].join('|');
+    s.lastMove ? (s.lastMove.from + '-' + s.lastMove.to) : '', s.history ? s.history.length : '', s.check ? 1 : 0, s.status || '',
+    s.seq == null ? '' : s.seq].join('|');
 }
 
 function createFlow() {
@@ -731,6 +737,15 @@ function lobbySetupHtml(room, host) {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 타일 ' + (n >= 4 ? '3장' : '4장') + '씩 비공개(흑 < 백 정렬) · 흑/백 0~11 ' + (st.joker ? '26장(조커 포함)' : '24장') + ' · 최후 생존 우승</p>';
   } else if (key === 'chess') {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇과 대전 (나는 백)' : '') + ' · 8×8 정통 체스 · 캐슬링·앙파상·승격 · 체크메이트/스테일메이트/3회 동형/50수 무승부</p>';
+  } else if (key === 'worldtrip') {
+    var wtMr = st.maxRounds || 15;
+    h += '<div class="setup-row"><span class="small-note">라운드 수</span>' +
+      [12, 15, 20].map(function (t) { return '<button class="chip' + (wtMr === t ? ' on' : '') + '" data-act="lSetup" data-k="maxRounds" data-v="' + t + '"' + dis + '>' + t + '라운드' + (t === 15 ? ' (기본)' : t === 12 ? ' (빠른)' : ' (여유)') + '</button>'; }).join('') + '</div>';
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 28칸 트랙 · 도시 18곳(6색 그룹) · 출발 자금 100만원 · 월급 20만원 · ' + wtMr + '라운드 후 총자산 1위 우승!</p>';
+  } else if (key === 'tilemeld') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 4색 1~13 × 2 + 조커 2 = 106타일 · 손패 14장 · 그룹(같은 숫자 3~4색)/런(같은 색 연속 3장↑) · 최초 등록 30점↑ · 손패 0장 우승!</p>';
+  } else if (key === 'sheriff') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 4명 자동 합류 5인전' : '') + ' · 역할: 보안관(HP 5)·부관·무법자·배신자(HP 4) · 원형 거리 + 무기 사거리(기본 1~5)·조준경·야생마 · 카드 ' + BH.Sheriff.DECK_SIZE + '장</p>';
   } else if (key === 'yacht') {
     h += '<p class="small-note">세팅 요약: ' + n + '명 순차 진행 · 5주사위 × 최대 3굴림 · 12라운드 · 상단 63점↑ 보너스 +35</p>';
   } else if (key === 'gems') {
@@ -759,7 +774,8 @@ function viewGame() {
   }
   var views = { gomoku: viewGomoku, othello: viewOthello, yacht: viewYacht, gems: viewGems, liar: viewLiar, werewolf: viewWerewolf, citadel: viewCitadel,
     spyfall: viewSpyfall, liarbar: viewLiarBar, court: viewCourt, letter: viewLetter, sixline: viewSixline, muffin: viewMuffin,
-    roach: viewRoach, uno: viewUno, casino: viewCasino, code: viewCode, chess: viewChess };
+    roach: viewRoach, uno: viewUno, casino: viewCasino, code: viewCode, chess: viewChess,
+    worldtrip: viewWorldTrip, tilemeld: viewTileMeld, sheriff: viewSheriff };
   h += views[gk](room, ps, seat);
   return h;
 }
@@ -2388,6 +2404,344 @@ function viewChess(room, s, seat) {
   return h;
 }
 
+/* ---------------- 19. 세계일주 보드 (부루마불) ---------------- */
+function wtRC(i) {
+  if (i === 0) return [8, 8];
+  if (i <= 6) return [8, 8 - i];
+  if (i === 7) return [8, 1];
+  if (i <= 13) return [15 - i, 1];
+  if (i === 14) return [1, 1];
+  if (i <= 20) return [1, i - 13];
+  if (i === 21) return [1, 8];
+  return [i - 20, 8];
+}
+function viewWorldTrip(room, s, seat) {
+  var T = BH.WorldTrip;
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var myTurn = !s.over && s.turn === seat;
+  var ph = s.phase;
+  var h = '';
+  var stTxt;
+  if (s.over) stTxt = '게임 종료';
+  else if (!myTurn) stTxt = esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례');
+  else if (ph === 'roll') stTxt = '👉 내 차례 — 주사위 두 개를 굴리세요';
+  else if (ph === 'jail') stTxt = '👉 내 차례 — 무인도 (' + s.jail[seat] + '턴 남음)';
+  else if (ph === 'travel') stTxt = '👉 내 차례 — 우주여행: 이동할 칸을 고르세요';
+  else stTxt = '👉 내 차례 — 행동을 고르세요';
+  h += '<div class="turn-bar"><span class="grow">🌍 세계일주 보드 · 라운드 ' + Math.min(s.round, s.maxRounds) + '/' + s.maxRounds + '</span><span class="sub">' + stTxt + '</span></div>';
+  h += '<div class="player-pills">';
+  for (var i = 0; i < s.n; i++) {
+    h += '<span class="ppill' + (s.turn === i && !s.over ? ' on' : '') + (s.out[i] ? ' dead' : '') + '">' + pdot(i) + esc(s.names[i]) + (room.seatBots[i] ? ' 🤖' : '') + (i === seat ? ' <b>(나)</b>' : '') +
+      ' · 💰' + s.money[i] + '만 · ' + (s.out[i] ? '💀 파산' : esc(T.TILES[s.pos[i]].short) + (s.jail[i] > 0 ? ' 🏝️' + s.jail[i] : '')) + '</span>';
+  }
+  h += '</div>';
+
+  h += '<div class="wt-wrap"><div class="wt-board">';
+  for (var idx = 0; idx < 28; idx++) {
+    var t = T.TILES[idx], rc = wtRC(idx);
+    var own = s.owner[idx];
+    var cls = 'wt-cell wt-' + t.type + (own >= 0 ? ' owned' : '');
+    var inner = '';
+    if (t.type === 'city') {
+      inner += '<span class="wt-strip" style="background:' + T.GROUPS[t.g].color + '"></span>';
+      inner += '<span class="wt-emoji">' + t.emoji + '</span><span class="wt-name">' + esc(t.short) + '</span>';
+      if (own >= 0) inner += '<span class="wt-own" style="background:' + PCOLORS[own % 10] + '"></span>';
+      if (own >= 0 && (s.level[idx] > 0 || s.landmark[idx])) inner += '<span class="wt-lvl">' + (s.landmark[idx] ? '🗼' : T.LEVEL_EMOJI[s.level[idx]]) + '</span>';
+      inner += '<span class="wt-price">' + t.price + '</span>';
+    } else {
+      inner += '<span class="wt-emoji">' + t.emoji + '</span><span class="wt-name">' + esc(t.short) + '</span>';
+      if (t.amount) inner += '<span class="wt-price">' + t.amount + '</span>';
+    }
+    var toks = '';
+    for (var q = 0; q < s.n; q++) if (!s.out[q] && s.pos[q] === idx) toks += '<i class="wt-tok" style="background:' + PCOLORS[q % 10] + '"></i>';
+    if (toks) inner += '<span class="wt-toks">' + toks + '</span>';
+    h += '<div class="' + cls + '" style="grid-row:' + rc[0] + ';grid-column:' + rc[1] + '">' + inner + '</div>';
+  }
+  /* center panel */
+  h += '<div class="wt-center" style="grid-area:2 / 2 / 8 / 8">';
+  h += '<div class="wt-dice">' + dieHtml(s.dice ? s.dice[0] : null, { cls: 'wt-die' }) + dieHtml(s.dice ? s.dice[1] : null, { cls: 'wt-die' }) + '</div>';
+  if (!s.over && s.lastLanding) {
+    h += '<div class="wt-land">' + esc(s.lastLanding.name) + (s.lastLanding.toll ? ' · 통행료 ' + s.lastLanding.toll + '만' : '') + '</div>';
+  }
+  if (!s.over && s.lastLanding && s.lastLanding.type === 'gold' && s.lastCard) {
+    h += '<div class="wt-card">🗝️ ' + esc(s.lastCard.title) + '</div>';
+  }
+  if (s.over) {
+    h += '<div class="wt-endtxt">게임 종료</div>';
+  } else if (myTurn) {
+    if (ph === 'roll') {
+      h += '<button class="btn amber wt-btn" data-act="wtRoll">🎲 주사위 굴리기</button>';
+    } else if (ph === 'jail') {
+      if (s.escCards[seat] > 0) h += '<button class="btn amber wt-btn" data-act="wtJailCard">🎫 탈출권 사용 (' + s.escCards[seat] + ')</button>';
+      h += '<button class="btn wt-btn" data-act="wtJailRoll">🎲 더블 도전</button>';
+      if (s.money[seat] >= T.BAIL) h += '<button class="btn wt-btn" data-act="wtJailBail">💰 보석금 ' + T.BAIL + '만원</button>';
+    } else if (ph === 'travel') {
+      h += '<div class="wt-travel-tip">이동할 칸 선택</div><div class="wt-travel-grid">';
+      for (idx = 0; idx < 28; idx++) if (idx !== 14) h += '<button class="wt-tbtn" data-act="wtTravel" data-i="' + idx + '">' + esc(T.TILES[idx].short) + '</button>';
+      h += '</div>';
+    } else if (ph === 'act') {
+      var idxA = s.pos[seat], tA = T.TILES[idxA];
+      if (tA.type === 'city') {
+        if (s.owner[idxA] < 0 && s.money[seat] >= tA.price) h += '<button class="btn amber wt-btn" data-act="wtBuy" data-i="' + idxA + '">🏠 ' + tA.price + '만원 구매</button>';
+        if (s.owner[idxA] === seat) {
+          if (s.level[idxA] < 3 && s.money[seat] >= tA.price) h += '<button class="btn amber wt-btn" data-act="wtBuild" data-i="' + idxA + '">🏗️ ' + T.LEVEL_KR[s.level[idxA] + 1] + ' (' + tA.price + '만원)</button>';
+          else if (s.level[idxA] === 3 && !s.landmark[idxA] && s.money[seat] >= tA.price * 2) h += '<button class="btn amber wt-btn" data-act="wtLandmark" data-i="' + idxA + '">🗼 랜드마크 (' + (tA.price * 2) + '만원)</button>';
+        }
+        if (s.owner[idxA] >= 0 && s.owner[idxA] !== seat && s.level[idxA] === 0 && !s.landmark[idxA] && s.money[seat] >= T.buyoutCost(idxA))
+          h += '<button class="btn wt-btn" data-act="wtBuyout" data-i="' + idxA + '">🤝 ' + T.buyoutCost(idxA) + '만원 인수</button>';
+      }
+      h += '<button class="btn wt-btn" data-act="wtEndTurn">' + (s.extraRoll ? '🎲 더블! 한 번 더' : '⏭ 턴 넘기기') + '</button>';
+    }
+  } else {
+    h += '<div class="wt-wait">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례를 기다리는 중…') + '</div>';
+  }
+  h += '</div>'; /* wt-center */
+  h += '</div></div>'; /* wt-board, wt-wrap */
+
+  if (s.over) {
+    var res = s.result || {};
+    var rank = res.ranking || [];
+    h += '<div class="result-box"><h3>🏆 우승: ' + (res.winners || []).map(function (w) { return esc(s.names[w]); }).join(', ') + '</h3><div class="rs-msg">' + esc(res.reason || '') + '</div>' +
+      '<table class="res-table"><tr><th>순위</th><th>이름</th><th class="num">총자산</th></tr>' + rank.map(function (r, k) {
+        var win = (res.winners || []).indexOf(r.seat) >= 0;
+        return '<tr class="' + (win ? 'win' : '') + '"><td>' + (win ? '🏆' : (k + 1)) + '</td><td>' + pdot(r.seat) + ' ' + esc(s.names[r.seat]) + (r.out ? ' 💀' : '') + '</td><td class="num"><b>' + r.worth + '만</b></td></tr>';
+      }).join('') + '</table></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+
+  h += '<div class="panel"><div class="panel-head"><h3>내 정보</h3><span class="sub">💰 현금 ' + s.money[seat] + '만 · 🏦 총자산 ' + T.netWorth(s, seat) + '만 · 🎫 탈출권 ' + s.escCards[seat] + '</span></div>';
+  var mine = [];
+  for (idx = 0; idx < 28; idx++) if (s.owner[idx] === seat) mine.push(idx);
+  if (mine.length) {
+    h += '<div class="wt-mine">' + mine.map(function (mi) {
+      var mt = T.TILES[mi];
+      var lbl = ((s.landmark[mi] ? '🗼' : T.LEVEL_EMOJI[s.level[mi]]) || '·') + ' ' + esc(mt.short) + ' <span class="wt-mine-toll">통행료 ' + T.tollOf(s, mi) + '만</span>';
+      if (myTurn && ph === 'act') return '<span class="wt-mine-item">' + lbl + ' <button class="wt-sell" data-act="wtSell" data-i="' + mi + '">💸 ' + T.saleValue(s, mi) + '만 매각</button></span>';
+      return '<span class="wt-mine-item">' + lbl + '</span>';
+    }).join('') + '</div>';
+  } else {
+    h += '<p class="small-note">아직 가진 도시가 없어요. 빈 땅에 도착하면 구매할 수 있어요.</p>';
+  }
+  h += '<p class="small-note mt6">출발(월급 ' + T.SALARY + '만) · 도시 구매→증축(별장→빌딩→호텔)→랜드마크 · 남의 빈 땅은 1.5배 인수 · 현금 부족 시 자동 매각(투자액 50%) → 파산</p></div>';
+  if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-6).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 20. 타일 멜드 (루미큐브) ---------------- */
+function tmSelHas(sel, z, set, id) {
+  if (!sel) return false;
+  for (var i = 0; i < sel.length; i++) if (sel[i].z === z && sel[i].id === id && (z !== 'table' || sel[i].s === set)) return true;
+  return false;
+}
+function tmTileBtn(id, opts) {
+  var T = BH.TileMeld, t = T.tileOf(id);
+  var cls = 'tm-tile' + (t.joker ? ' joker' : ' c' + t.c) + (opts.sel ? ' sel' : '') + (opts.taken ? ' taken' : '') + (opts.z === 'table' ? ' ontable' : '');
+  var da = opts.z === 'hand' ? ' data-act="tmTap" data-z="hand" data-id="' + id + '"' : ' data-act="tmTap" data-z="table" data-s="' + opts.set + '" data-id="' + id + '"';
+  return '<button class="' + cls + '"' + da + (opts.dis ? ' disabled' : '') + '>' + (t.joker ? '★' : t.v) + '</button>';
+}
+function viewTileMeld(room, s, seat) {
+  var T = BH.TileMeld;
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var myTurn = !s.over && s.turn === seat;
+  var h = '';
+  var stTxt = s.over ? '게임 종료' : myTurn ? '👉 내 차례 — 타일을 내거나 1장 뽑으세요' : (esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례'));
+  h += '<div class="turn-bar"><span class="grow">🧩 타일 멜드</span><span class="sub">' + stTxt + '</span></div>';
+  h += '<div class="player-pills">';
+  for (var i = 0; i < s.n; i++) {
+    h += '<span class="ppill' + (s.turn === i && !s.over ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (room.seatBots[i] ? ' 🤖' : '') + (i === seat ? ' <b>(나)</b>' : '') +
+      ' · 🂠' + s.handCounts[i] + (s.initialDone[i] ? ' ✅' : ' ·⏳30점') + '</span>';
+  }
+  h += '</div>';
+  if (s.over) {
+    var res = s.result || {};
+    var wl = (res.winners || []).map(function (w) { return esc(s.names[w]); }).join(', ');
+    h += '<div class="result-box"><h3>🏆 ' + wl + ' 우승!</h3><div class="rs-msg">' + esc(res.reason || '') + '</div>';
+    if (res.scores) h += '<table class="res-table"><tr><th>이름</th><th class="num">남은 타일 점수</th></tr>' + s.names.map(function (nm, k) {
+      return '<tr class="' + ((res.winners || []).indexOf(k) >= 0 ? 'win' : '') + '"><td>' + pdot(k) + ' ' + esc(nm) + '</td><td class="num"><b>' + res.scores[k] + '점</b> · ' + s.handCounts[k] + '장</td></tr>';
+    }).join('') + '</table>';
+    h += '</div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+  var draft = App.ui.tm;
+  var table = draft ? draft.table : s.table;
+  var hand = draft ? draft.hand : (s.hands[seat] || []);
+  var sel = draft ? draft.sel : [];
+  var focus = draft ? draft.focus : -1;
+  var k, si;
+  h += '<div class="panel"><div class="panel-head"><h3>테이블 세트</h3><span class="sub">' + table.length + '세트 · ' + (draft ? '작업 중' : '현재') + ' · 덱 ' + s.deckCount + '장</span></div>';
+  if (!table.length) h += '<p class="small-note">아직 테이블에 세트가 없어요. 내 손패로 첫 세트(합 30점 이상)를 내려놓으세요!</p>';
+  h += '<div class="tm-table">';
+  for (si = 0; si < table.length; si++) {
+    var set = table[si];
+    var okSet = T.isValidSet(set);
+    h += '<div class="tm-set' + (okSet ? ' ok' : ' bad') + (focus === si ? ' focus' : '') + '">';
+    h += '<span class="tm-set-no">' + (si + 1) + '</span>';
+    for (k = 0; k < set.length; k++) h += tmTileBtn(set[k], { z: 'table', set: si, sel: tmSelHas(sel, 'table', si, set[k]), dis: !myTurn });
+    h += (okSet ? '' : '<span class="tm-bad">⚠️</span>') + '</div>';
+  }
+  h += '</div></div>';
+
+  h += '<div class="panel"><div class="panel-head"><h3>내 손패 (' + hand.length + '장)</h3><span class="sub">' + (myTurn ? '탭해서 선택 → 아래 버튼으로 세트 만들기' : '내 차례에만 조작할 수 있어요') + '</span></div><div class="tm-hand">';
+  for (k = 0; k < hand.length; k++) h += tmTileBtn(hand[k], { z: 'hand', sel: tmSelHas(sel, 'hand', null, hand[k]), taken: !!(draft && draft.taken.indexOf(hand[k]) >= 0), dis: !myTurn });
+  if (!hand.length) h += '<span class="small-note">손패가 비었어요!</span>';
+  h += '</div>';
+  if (draft && draft.taken.length) h += '<p class="small-note tm-warn">⚠️ 테이블에서 빼온 타일 ' + draft.taken.length + '장 — 다른 세트에 다시 넣어야 확정할 수 있어요.</p>';
+  if (myTurn) {
+    var anySel = sel.length > 0;
+    var tableSel = sel.some(function (x) { return x.z === 'table'; });
+    h += '<div class="tm-actions">';
+    h += '<button class="btn sm amber" data-act="tmNewSet"' + (anySel ? '' : ' disabled') + '>➕ 새 세트로 내리기</button>';
+    h += '<button class="btn sm" data-act="tmAttach"' + (anySel && focus >= 0 ? '' : ' disabled') + '>📎 기존 세트에 붙이기' + (focus >= 0 ? ' (' + (focus + 1) + ')' : '') + '</button>';
+    h += '<button class="btn sm" data-act="tmTake"' + (tableSel ? '' : ' disabled') + '>✂️ 세트에서 빼오기</button>';
+    h += '<button class="btn sm amber" data-act="tmConfirm"' + (draft ? '' : ' disabled') + '>✅ 확정하기</button>';
+    h += '<button class="btn sm ghost" data-act="tmReset"' + (draft ? '' : ' disabled') + '>↩ 되돌리기</button>';
+    h += '<button class="btn sm" data-act="tmDraw">🃏 1장 뽑기 (턴 넘기기)</button>';
+    h += '</div>';
+    if (draft) h += '<p class="small-note">선택 ' + sel.length + '장' + (focus >= 0 ? ' · 붙일 세트: ' + (focus + 1) + '번' : ' · 세트 타일을 탭하면 붙일 세트가 정해져요') + '</p>';
+  }
+  h += '</div>';
+  if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-6).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 21. 황야의 보안관 (뱅!) ---------------- */
+function shCardMeta(id) {
+  var SD = BH.Sheriff;
+  var t = SD.cardType(id);
+  return SD.CARDS[t] || { name: '?', emoji: '🂠', desc: '' };
+}
+function viewSheriff(room, s, seat) {
+  var SD = BH.Sheriff;
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var myTurn = !s.over && s.turn === seat && s.phase === 'play';
+  var h = '', i, k;
+  var stTxt;
+  if (s.over) stTxt = '게임 종료';
+  else if (s.phase === 'respond') stTxt = (s.pending && s.pending.to === seat) ? '🛡️ 빵! 공격을 받았어요 — 빗나감!을 낼까요?' : (esc(s.names[s.pending.to]) + (room.seatBots[s.pending.to] ? ' 🤖 대응 중…' : ' 님이 대응 중…'));
+  else if (s.phase === 'discard') stTxt = s.turn === seat ? '🗑️ 카드를 버려 주세요' : (esc(s.names[s.turn]) + ' 님이 카드를 버리는 중…');
+  else if (myTurn) stTxt = '👉 내 차례 — 카드를 사용하거나 턴을 넘기세요';
+  else stTxt = esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례');
+  h += '<div class="turn-bar"><span class="grow">🤠 황야의 보안관</span><span class="sub">' + stTxt + '</span></div>';
+  h += '<div class="sh-players">';
+  for (i = 0; i < s.n; i++) {
+    var role = s.roles[i];
+    var eq = s.equip[i];
+    h += '<div class="sh-pl' + (s.turn === i && !s.over ? ' on' : '') + (s.alive[i] ? '' : ' dead') + (i === seat ? ' me' : '') + '">';
+    h += '<div class="sh-pl-head">' + pdot(i) + ' <b>' + esc(s.names[i]) + '</b>' + (room.seatBots[i] ? ' 🤖' : '') + (i === seat ? ' <i>(나)</i>' : '') + '</div>';
+    if (s.alive[i]) {
+      h += '<div class="sh-role">' + (role ? (role === 'sheriff' ? '⭐ ' : '') + SD.ROLES_KR[role] : '❔ 역할 비공개') + '</div>';
+      var hearts = '';
+      for (k = 0; k < s.maxHp[i]; k++) hearts += (k < s.hp[i] ? '❤️' : '🖤');
+      h += '<div class="sh-hp">' + hearts + '</div>';
+      h += '<div class="sh-eqrow">';
+      if (eq.weapon >= 0) h += '<span class="sh-eq" title="' + esc(shCardMeta(eq.weapon).name) + ' (사거리 ' + SD.weaponRange(s, i) + ')">' + shCardMeta(eq.weapon).emoji + '</span>';
+      if (eq.barrel >= 0) h += '<span class="sh-eq" title="통">🛢️</span>';
+      if (eq.scope >= 0) h += '<span class="sh-eq" title="조준경">🔭</span>';
+      if (eq.mustang >= 0) h += '<span class="sh-eq" title="야생마">🐎</span>';
+      h += '<span class="sh-cards">🂠 ' + s.handCounts[i] + '</span></div>';
+      if (i !== seat) h += '<div class="sh-dist">거리 ' + SD.effRange(s, seat, i) + ' / 내 사거리 ' + SD.weaponRange(s, seat) + '</div>';
+      if (s.inFront[i].length) h += '<div class="sh-front">' + s.inFront[i].map(function (id) { var m = shCardMeta(id); return m.emoji + m.name; }).join(' ') + '</div>';
+    } else {
+      h += '<div class="sh-role">☠️ 탈락' + (role ? ' · ' + SD.ROLES_KR[role] : '') + '</div>';
+    }
+    h += '</div>';
+  }
+  h += '</div>';
+
+  if (s.over) {
+    var res = s.result || {};
+    h += '<div class="result-box"><h3>🏆 ' + esc(res.reason || '승리!') + '</h3><div class="rs-msg">' + (res.winners && res.winners.length ? '승리: ' + res.winners.map(function (w) { return esc(s.names[w]); }).join(', ') : '') + '</div></div>';
+    h += '<div class="panel"><div class="panel-head"><h3>역할 공개</h3><span class="sub">게임 종료</span></div><div class="sh-reveal-wrap">' + s.names.map(function (nm, k2) {
+      return '<span class="sh-reveal">' + pdot(k2) + ' ' + esc(nm) + ' · ' + SD.ROLES_KR[s.roles[k2]] + (s.alive[k2] ? ' (생존)' : ' (탈락)') + '</span>';
+    }).join('') + '</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-10).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+
+  h += '<div class="banner dark">내 역할: <b>' + SD.ROLES_KR[s.myRole] + '</b> — ' + esc(SD.ROLE_GOAL[s.myRole] || '') + '</div>';
+
+  if (s.phase === 'respond' && s.pending && s.pending.to === seat) {
+    var mi = -1;
+    (s.hands[seat] || []).forEach(function (id) { if (mi < 0 && SD.cardType(id) === 'missed') mi = id; });
+    h += '<div class="panel sh-respond"><div class="panel-head"><h3>💥 ' + esc(s.names[s.pending.by]) + ' 님의 빵! 공격!</h3><span class="sub">빗나감!으로 막거나 그냥 맞으세요 (1대미지)</span></div><div class="row center">';
+    if (mi >= 0) h += '<button class="btn amber" data-act="shMissed" data-c="' + mi + '">💨 빗나감! 내기</button>';
+    h += '<button class="btn" data-act="shPass">💥 그냥 맞기 (-1 HP)</button></div></div>';
+  }
+
+  if (s.phase === 'discard' && s.turn === seat) {
+    var need = (s.hands[seat] || []).length - Math.max(0, s.hp[seat]);
+    var disc = App.ui.shDisc || [];
+    h += '<div class="panel"><div class="panel-head"><h3>🗑️ 카드 버리기</h3><span class="sub">' + need + '장을 골라 버려 주세요 (' + s.hands[seat].length + '장 → ' + s.hp[seat] + '장)</span></div><div class="sh-hand">';
+    (s.hands[seat] || []).forEach(function (id) {
+      var m = shCardMeta(id);
+      h += '<button class="sh-card' + (disc.indexOf(id) >= 0 ? ' sel' : '') + '" data-act="shDiscTap" data-c="' + id + '"><span class="sh-emo">' + m.emoji + '</span><span class="sh-nm">' + esc(m.name) + '</span></button>';
+    });
+    h += '</div><div class="row center mt6"><button class="btn amber" data-act="shDoDiscard"' + (disc.length === need && need > 0 ? '' : ' disabled') + '>버리기 (' + disc.length + '/' + need + ')</button></div></div>';
+  }
+
+  if (myTurn) {
+    var sel = App.ui.shSel;
+    h += '<div class="panel"><div class="panel-head"><h3>내 손패 (' + s.hands[seat].length + '장)</h3><span class="sub">' + (sel != null ? '선택한 카드의 대상·사용법을 고르세요' : '카드를 탭하면 사용 메뉴가 열려요') + '</span></div>';
+    h += '<div class="sh-hand">';
+    (s.hands[seat] || []).forEach(function (id) {
+      var m = shCardMeta(id);
+      h += '<button class="sh-card' + (sel === id ? ' sel' : '') + '" data-act="shCard" data-c="' + id + '"><span class="sh-emo">' + m.emoji + '</span><span class="sh-nm">' + esc(m.name) + '</span></button>';
+    });
+    h += '</div>';
+    if (sel != null) {
+      var selId = sel;
+      var sm = shCardMeta(selId), stype = SD.cardType(selId);
+      h += '<div class="sh-actionbox"><p class="small-note" style="font-weight:800">' + sm.emoji + ' ' + esc(sm.name) + ' — ' + esc(sm.desc) + '</p>';
+      if (stype === 'bang') {
+        var tg = [];
+        for (var q = 0; q < s.n; q++) if (q !== seat && s.alive[q] && SD.canBang(s, seat, q)) tg.push(q);
+        if (s.bangsThisTurn >= SD.bangLimit(s, seat)) h += '<p class="small-note tm-warn">이번 턴 빵!은 이미 사용했어요 (볼캐닉은 무제한).</p>';
+        else if (!tg.length) h += '<p class="small-note tm-warn">사거리 안에 공격할 대상이 없어요. (내 사거리 ' + SD.weaponRange(s, seat) + ')</p>';
+        else h += '<div class="sh-targets">' + tg.map(function (q) { return '<button class="btn sm amber" data-act="shTarget" data-c="' + selId + '" data-t="' + q + '">🎯 ' + esc(s.names[q]) + ' (HP ' + s.hp[q] + ')</button>'; }).join('') + '</div>';
+      } else if (stype === 'duel' || stype === 'jail' || stype === 'panic') {
+        var tg2 = [];
+        for (var q2 = 0; q2 < s.n; q2++) {
+          if (q2 === seat || !s.alive[q2]) continue;
+          if (stype === 'jail' && s.inFront[q2].length > 0) continue;
+          if (stype === 'panic' && !(SD.effRange(s, seat, q2) <= 1 && (s.handCounts[q2] > 0 || SD.hasEquip(s, q2)))) continue;
+          tg2.push(q2);
+        }
+        if (!tg2.length) h += '<p class="small-note tm-warn">지금은 대상이 없어요.</p>';
+        else h += '<div class="sh-targets">' + tg2.map(function (q) { return '<button class="btn sm amber" data-act="shTarget" data-c="' + selId + '" data-t="' + q + '">🎯 ' + esc(s.names[q]) + ' (HP ' + s.hp[q] + ')</button>'; }).join('') + '</div>';
+      } else if (stype === 'catbalou') {
+        var catOpts = '';
+        for (var q3 = 0; q3 < s.n; q3++) {
+          if (q3 === seat || !s.alive[q3]) continue;
+          if (s.handCounts[q3] > 0) catOpts += '<button class="btn sm" data-act="shCat" data-c="' + selId + '" data-t="' + q3 + '" data-k="hand">🎴 ' + esc(s.names[q3]) + ' 손패 1장</button>';
+          SD.EQUIP_SLOTS.forEach(function (sl) {
+            if (s.equip[q3][sl] >= 0) {
+              var em = shCardMeta(s.equip[q3][sl]);
+              catOpts += '<button class="btn sm" data-act="shCat" data-c="' + selId + '" data-t="' + q3 + '" data-k="equip" data-slot="' + sl + '">' + em.emoji + ' ' + esc(s.names[q3]) + ' ' + esc(em.name) + ' 파괴</button>';
+            }
+          });
+        }
+        if (!catOpts) h += '<p class="small-note tm-warn">버릴 카드가 있는 대상이 없어요.</p>';
+        else h += '<div class="sh-targets">' + catOpts + '</div>';
+      } else {
+        h += '<div class="row center"><button class="btn amber" data-act="shUse" data-c="' + selId + '">▶ 사용하기</button></div>';
+      }
+      h += '</div>';
+    }
+    h += '<div class="row center mt6"><button class="btn" data-act="shEndTurn">⏭ 턴 넘기기</button></div></div>';
+  }
+
+  if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
 /* =====================================================================
    EVENTS
    ===================================================================== */
@@ -2455,7 +2809,7 @@ function onClick(e) {
   if (actName === 'lSetup') {
     var k = el.getAttribute('data-k'), v = el.getAttribute('data-v');
     var patch = {};
-    if (k === 'liarCount' || k === 'timerSec' || k === 'spyCount' || k === 'goal') patch[k] = +v;
+    if (k === 'liarCount' || k === 'timerSec' || k === 'spyCount' || k === 'goal' || k === 'maxRounds') patch[k] = +v;
     else if (k === 'stacking' || k === 'joker') patch[k] = v === '1';
     else patch.topic = v;
     lobbyMut(function (rm) { return BH_ROOM.updateSetup(rm, me.id, patch); });
@@ -2815,6 +3169,149 @@ function onClick(e) {
     return;
   }
   if (actName === 'chPromoCancel') { App.ui.chPromo = null; render(); return; }
+
+  /* ---- 19. 세계일주 보드 ---- */
+  if (actName === 'wtRoll') { act({ type: 'roll' }); return; }
+  if (actName === 'wtJailBail') { act({ type: 'jailBail' }); return; }
+  if (actName === 'wtJailCard') { act({ type: 'jailCard' }); return; }
+  if (actName === 'wtJailRoll') { act({ type: 'jailRoll' }); return; }
+  if (actName === 'wtTravel') { act({ type: 'travel', idx: +el.getAttribute('data-i') }); return; }
+  if (actName === 'wtBuy') { act({ type: 'buy', idx: +el.getAttribute('data-i') }); return; }
+  if (actName === 'wtBuild') { act({ type: 'build', idx: +el.getAttribute('data-i') }); return; }
+  if (actName === 'wtLandmark') { act({ type: 'landmark', idx: +el.getAttribute('data-i') }); return; }
+  if (actName === 'wtBuyout') { act({ type: 'buyout', idx: +el.getAttribute('data-i') }); return; }
+  if (actName === 'wtSell') { act({ type: 'sell', idx: +el.getAttribute('data-i') }); return; }
+  if (actName === 'wtEndTurn') { act({ type: 'endTurn' }); return; }
+
+  /* ---- 20. 타일 멜드 ---- */
+  if (actName === 'tmTap') {
+    var tz = el.getAttribute('data-z'), tid = +el.getAttribute('data-id'), ts = +el.getAttribute('data-s');
+    if (!App.ui.tm) {
+      var rawT = room.state;
+      if (rawT.turn !== seat || rawT.over) return;
+      App.ui.tm = { table: JSON.parse(JSON.stringify(rawT.table)), hand: rawT.hands[seat].slice(), taken: [], sel: [], focus: -1 };
+    }
+    var dft = App.ui.tm, hitIdx = -1, ti;
+    for (ti = 0; ti < dft.sel.length; ti++) {
+      var x = dft.sel[ti];
+      if (x.z === tz && x.id === tid && (tz !== 'table' || x.s === ts)) { hitIdx = ti; break; }
+    }
+    if (hitIdx >= 0) dft.sel.splice(hitIdx, 1);
+    else if (tz === 'table') {
+      if (!dft.table[ts] || dft.table[ts].indexOf(tid) < 0) return;
+      dft.sel.push({ z: 'table', s: ts, id: tid }); dft.focus = ts;
+    } else {
+      if (dft.hand.indexOf(tid) < 0) return;
+      dft.sel.push({ z: 'hand', id: tid });
+    }
+    sfx('tap'); render(); return;
+  }
+  if (actName === 'tmNewSet') {
+    var d2 = App.ui.tm; if (!d2 || !d2.sel.length) return;
+    var picked = [], si2, hi2, sj, sx;
+    for (si2 = 0; si2 < d2.sel.length; si2++) {
+      sx = d2.sel[si2];
+      if (sx.z === 'hand') { hi2 = d2.hand.indexOf(sx.id); if (hi2 >= 0) { d2.hand.splice(hi2, 1); picked.push(sx.id); } }
+      else if (d2.table[sx.s]) { sj = d2.table[sx.s].indexOf(sx.id); if (sj >= 0) { d2.table[sx.s].splice(sj, 1); picked.push(sx.id); } }
+    }
+    d2.table = d2.table.filter(function (a) { return a.length > 0; });
+    d2.sel = [];
+    if (!picked.length) { render(); return; }
+    d2.table.push(BH.TileMeld.sortSet(picked));
+    d2.focus = d2.table.length - 1;
+    sfx('tap'); render(); return;
+  }
+  if (actName === 'tmAttach') {
+    var d3 = App.ui.tm; if (!d3 || !d3.sel.length || d3.focus < 0 || !d3.table[d3.focus]) return;
+    var tgtSet = d3.table[d3.focus], moved = [], si3, ax, hii, arr, jj;
+    for (si3 = 0; si3 < d3.sel.length; si3++) {
+      ax = d3.sel[si3];
+      if (ax.z === 'hand') { hii = d3.hand.indexOf(ax.id); if (hii >= 0) { d3.hand.splice(hii, 1); moved.push(ax.id); } }
+      else if (ax.s !== d3.focus) { arr = d3.table[ax.s]; if (arr) { jj = arr.indexOf(ax.id); if (jj >= 0) { arr.splice(jj, 1); moved.push(ax.id); } } }
+    }
+    var newSetArr = moved.length ? BH.TileMeld.sortSet(tgtSet.concat(moved)) : tgtSet;
+    d3.table[d3.focus] = newSetArr;
+    d3.table = d3.table.filter(function (a) { return a.length > 0; });
+    d3.focus = d3.table.indexOf(newSetArr);
+    d3.sel = [];
+    sfx('tap'); render(); return;
+  }
+  if (actName === 'tmTake') {
+    var d4 = App.ui.tm; if (!d4) return;
+    var hasTbl = false, si4, tx, a4, j4;
+    for (si4 = 0; si4 < d4.sel.length; si4++) {
+      tx = d4.sel[si4];
+      if (tx.z !== 'table') continue;
+      a4 = d4.table[tx.s]; if (!a4) continue;
+      j4 = a4.indexOf(tx.id); if (j4 < 0) continue;
+      a4.splice(j4, 1); d4.hand.push(tx.id);
+      if (d4.taken.indexOf(tx.id) < 0) d4.taken.push(tx.id);
+      hasTbl = true;
+    }
+    if (hasTbl) {
+      d4.table = d4.table.filter(function (a) { return a.length > 0; });
+      d4.hand = BH.TileMeld.sortHand(d4.hand);
+    }
+    d4.sel = []; d4.focus = -1;
+    sfx('tap'); render(); return;
+  }
+  if (actName === 'tmReset') { App.ui.tm = null; render(); return; }
+  if (actName === 'tmConfirm') {
+    var d5 = App.ui.tm; if (!d5) return;
+    var payload = {
+      type: 'confirm',
+      table: d5.table.map(function (a) { return BH.TileMeld.sortSet(a); }),
+      hand: BH.TileMeld.sortHand(d5.hand.slice())
+    };
+    act(payload).then(function (out) { if (out && out.ok) { App.ui.tm = null; render(); } });
+    return;
+  }
+  if (actName === 'tmDraw') {
+    act({ type: 'draw' }).then(function (out) { if (out && out.ok) { App.ui.tm = null; render(); } });
+    return;
+  }
+
+  /* ---- 21. 황야의 보안관 ---- */
+  if (actName === 'shCard') {
+    var scid = +el.getAttribute('data-c');
+    App.ui.shSel = (App.ui.shSel === scid) ? null : scid;
+    sfx('tap'); render(); return;
+  }
+  if (actName === 'shUse') {
+    var uc = +el.getAttribute('data-c');
+    var ut = BH.Sheriff.cardType(uc);
+    if (!ut) return;
+    act({ type: ut, card: uc }).then(function (out) { if (out && out.ok) { App.ui.shSel = null; render(); } });
+    return;
+  }
+  if (actName === 'shTarget') {
+    var sc2 = +el.getAttribute('data-c'), stt = +el.getAttribute('data-t');
+    var sct = BH.Sheriff.cardType(sc2);
+    if (!sct) return;
+    act({ type: sct, card: sc2, target: stt }).then(function (out) { if (out && out.ok) { App.ui.shSel = null; render(); } });
+    return;
+  }
+  if (actName === 'shCat') {
+    var cc2 = +el.getAttribute('data-c'), tt2 = +el.getAttribute('data-t'), kk2 = el.getAttribute('data-k');
+    var pick2 = kk2 === 'equip' ? { kind: 'equip', slot: el.getAttribute('data-slot') } : { kind: 'hand' };
+    act({ type: 'catbalou', card: cc2, target: tt2, pick: pick2 }).then(function (out) { if (out && out.ok) { App.ui.shSel = null; render(); } });
+    return;
+  }
+  if (actName === 'shMissed') { act({ type: 'missed', card: +el.getAttribute('data-c') }); return; }
+  if (actName === 'shPass') { act({ type: 'pass' }); return; }
+  if (actName === 'shEndTurn') { App.ui.shSel = null; act({ type: 'endTurn' }); return; }
+  if (actName === 'shDiscTap') {
+    var did2 = +el.getAttribute('data-c');
+    var di2 = App.ui.shDisc.indexOf(did2);
+    var needD = (room.state.hands[seat] || []).length - Math.max(0, room.state.hp[seat]);
+    if (di2 >= 0) App.ui.shDisc.splice(di2, 1);
+    else if (App.ui.shDisc.length < needD) App.ui.shDisc.push(did2);
+    sfx('tap'); render(); return;
+  }
+  if (actName === 'shDoDiscard') {
+    act({ type: 'discard', cards: App.ui.shDisc.slice() }).then(function (out) { if (out && out.ok) { App.ui.shDisc = []; render(); } });
+    return;
+  }
 }
 
 var composing = false;

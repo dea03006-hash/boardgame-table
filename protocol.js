@@ -28,7 +28,10 @@
     uno:      { name: '컬러 원카드', min: 1, max: 10, bots: true,  botTarget: 4 },
     casino:   { name: '카지노 다이스', min: 1, max: 6, bots: true, botTarget: 4 },
     code:     { name: '비밀 코드',   min: 1, max: 4,  bots: true,  botTarget: 4 },
-    chess:    { name: '체스',        min: 1, max: 2,  bots: true,  botTarget: 2 }
+    chess:    { name: '체스',        min: 1, max: 2,  bots: true,  botTarget: 2 },
+    worldtrip: { name: '세계일주 보드', min: 1, max: 4, bots: true, botTarget: 4 },
+    tilemeld: { name: '타일 멜드',   min: 1, max: 4,  bots: true,  botTarget: 4 },
+    sheriff:  { name: '황야의 보안관', min: 1, max: 7, bots: true,  botTarget: 5 }
   };
   var GAME_KEYS = Object.keys(GAMES);
 
@@ -108,6 +111,9 @@
     }
     if (gameKey === 'code') {
       return { joker: false };
+    }
+    if (gameKey === 'worldtrip') {
+      return { maxRounds: 15 };
     }
     return {};
   }
@@ -352,6 +358,12 @@
       if (patch.stacking != null) st.stacking = !!patch.stacking;
     } else if (key === 'code') {
       if (patch.joker != null) st.joker = !!patch.joker;
+    } else if (key === 'worldtrip') {
+      if (patch.maxRounds != null) {
+        var wr = Number(patch.maxRounds);
+        if ([12, 15, 20].indexOf(wr) < 0) return fail('라운드는 12·15·20라운드 중에 고를 수 있어요.');
+        st.maxRounds = wr;
+      }
     }
     out.setup = st;
     touch(out, nowMs(opts));
@@ -414,6 +426,12 @@
         st = B.Code.createState({ players: ps.length, names: names, joker: !!setup.joker }, r);
       } else if (key === 'chess') {
         st = B.Chess.createState({ players: ps.length, names: names }, r);
+      } else if (key === 'worldtrip') {
+        st = B.WorldTrip.createState({ players: ps.length, names: names, maxRounds: setup.maxRounds || 15 }, r);
+      } else if (key === 'tilemeld') {
+        st = B.TileMeld.createState({ players: ps.length, names: names }, r);
+      } else if (key === 'sheriff') {
+        st = B.Sheriff.createState({ players: ps.length, names: names }, r);
       }
     } catch (e) {
       return fail('게임 세팅 중 오류: ' + e.message);
@@ -996,6 +1014,71 @@
       } else return fail('알 수 없는 동작이에요.');
     }
 
+    /* ---------- 세계일주 보드 ---------- */
+    else if (key === 'worldtrip') {
+      var WT = B.WorldTrip;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (act.type === 'roll') {
+        if (state.phase !== 'roll') return fail('지금은 주사위를 굴릴 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        ns = WT.dispatch(state, { type: 'roll', seat: seat }, rng || Math.random);
+      } else if (act.type === 'jailBail' || act.type === 'jailCard' || act.type === 'jailRoll') {
+        if (state.phase !== 'jail') return fail('지금은 무인도 선택을 할 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        ns = WT.dispatch(state, { type: act.type, seat: seat }, rng || Math.random);
+      } else if (act.type === 'travel') {
+        if (state.phase !== 'travel') return fail('지금은 우주여행 이동을 할 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        ns = WT.dispatch(state, { type: 'travel', seat: seat, idx: numInt(act.idx) }, rng || Math.random);
+      } else if (act.type === 'buy' || act.type === 'build' || act.type === 'landmark' || act.type === 'buyout' || act.type === 'sell') {
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        if (act.type !== 'sell' && state.phase !== 'act') return fail('지금은 그 행동을 할 수 없어요.');
+        ns = WT.dispatch(state, { type: act.type, seat: seat, idx: numInt(act.idx) });
+      } else if (act.type === 'endTurn') {
+        if (state.phase !== 'act') return fail('지금은 턴을 넘길 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        ns = WT.dispatch(state, { type: 'endTurn', seat: seat });
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 타일 멜드 ---------- */
+    else if (key === 'tilemeld') {
+      var TM = B.TileMeld;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (act.type === 'draw') {
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        ns = TM.dispatch(state, { type: 'draw', seat: seat });
+      } else if (act.type === 'confirm') {
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        var tmv = TM.validatePlay(state, seat, act.table, act.hand);
+        if (!tmv.ok) return fail(tmv.error);
+        ns = TM.dispatch(state, { type: 'confirm', seat: seat, table: act.table, hand: act.hand });
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 황야의 보안관 ---------- */
+    else if (key === 'sheriff') {
+      var SH = B.Sheriff;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (act.type === 'missed' || act.type === 'pass') {
+        if (state.phase !== 'respond' || !state.pending) return fail('지금은 대응할 수 없어요.');
+        if (state.pending.to !== seat) return fail('공격받은 사람만 대응할 수 있어요.');
+        ns = SH.dispatch(state, { type: act.type, seat: seat, card: act.card != null ? numInt(act.card) : -1 }, rng || Math.random);
+      } else if (act.type === 'discard') {
+        if (state.phase !== 'discard') return fail('지금은 카드를 버릴 때가 아니에요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        ns = SH.dispatch(state, { type: 'discard', seat: seat, cards: Array.isArray(act.cards) ? act.cards.map(function (v) { return numInt(v); }) : [] }, rng || Math.random);
+      } else if (act.type === 'bang' || act.type === 'beer' || act.type === 'saloon' || act.type === 'stagecoach' || act.type === 'wellsfargo' || act.type === 'panic' || act.type === 'catbalou' || act.type === 'duel' || act.type === 'indians' || act.type === 'gatling' || act.type === 'generalstore' || act.type === 'dynamite' || act.type === 'jail' || act.type === 'equip' || act.type === 'endTurn') {
+        if (state.phase !== 'play') return fail('지금은 카드를 쓸 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        var shAct = { type: act.type, seat: seat };
+        if (act.card != null && act.card !== '') shAct.card = numInt(act.card);
+        if (act.target != null && act.target !== '') shAct.target = numInt(act.target);
+        if (act.type === 'catbalou' && act.pick) shAct.pick = { kind: act.pick.kind === 'equip' ? 'equip' : 'hand', slot: act.pick.slot };
+        ns = SH.dispatch(state, shAct, rng || Math.random);
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
     else return fail('알 수 없는 게임이에요.');
 
     if (!ns) return fail(msg || '할 수 없는 동작이에요.');
@@ -1206,6 +1289,29 @@
       if (!seatBot(chSeat)) return null;
       var cha = B.Chess.botAction(s, chSeat);
       return cha ? { actorId: actorFor(chSeat), action: cha } : null;
+    }
+    if (key === 'worldtrip') {
+      if (s.over || s.phase === 'result') return null;
+      if (!seatBot(s.turn)) return null;
+      var wta = B.WorldTrip.botAction(s, s.turn);
+      return wta ? { actorId: actorFor(s.turn), action: wta } : null;
+    }
+    if (key === 'tilemeld') {
+      if (s.over || s.phase === 'over') return null;
+      if (!seatBot(s.turn)) return null;
+      var tma = B.TileMeld.botAction(s, s.turn);
+      return tma ? { actorId: actorFor(s.turn), action: tma } : null;
+    }
+    if (key === 'sheriff') {
+      if (s.over || s.phase === 'over') return null;
+      if (s.phase === 'respond' && s.pending) {
+        if (!seatBot(s.pending.to)) return null;
+        var sha1 = B.Sheriff.botAction(s, s.pending.to);
+        return sha1 ? { actorId: actorFor(s.pending.to), action: sha1 } : null;
+      }
+      if (!seatBot(s.turn)) return null;
+      var sha2 = B.Sheriff.botAction(s, s.turn);
+      return sha2 ? { actorId: actorFor(s.turn), action: sha2 } : null;
     }
     return null;
   }

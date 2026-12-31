@@ -1,5 +1,5 @@
 /* =====================================================================
-   CATALOG — single source of truth for the game catalog (18 games) and
+   CATALOG — single source of truth for the game catalog (21 games) and
    the pure search / genre / player-count filter used by BOTH the home
    screen and the lobby game-select screen.
    Works in the browser (window.BH_CATALOG) and in Node (module.exports).
@@ -141,6 +141,27 @@
       intro: '8×8 판에서 모든 기물의 합법수를 겨루는 정통 체스 — 캐슬링·앙파상·프로모션 완비',
       desc: '체스(Chess) 방식 · 체크/체크메이트/스테일메이트 · 캐슬링·앙파상·승격 · 3회 동형/50수 무승부',
       tags: ['체스', 'chess', '2인', '보드', '전략', '킹', '퀸']
+    },
+    {
+      key: 'worldtrip', name: '세계일주 보드', emoji: '🌍', min: 1, max: 4, bots: true, minutes: 25,
+      genre: 'board', genreName: '보드·주사위', isNew: true,
+      intro: '주사위 두 개로 세계 도시를 돌며 땅을 사들이고, 별장→빌딩→호텔로 키워 통행료를 걷는 28칸 보드 게임',
+      desc: '부루마불 방식 · 28칸 트랙 · 도시 18곳 6색 그룹 · 무인도·황금열쇠 14종·우주여행·올림픽 · 출발 자금 100만원 · 15라운드',
+      tags: ['부루마불', '브루마블', '세계일주', '세계일주 보드', '보드', '주사위', '건물', '모노폴리', '통행료', '도시']
+    },
+    {
+      key: 'tilemeld', name: '타일 멜드', emoji: '🧩', min: 1, max: 4, bots: true, minutes: 25,
+      genre: 'board', genreName: '보드·주사위', isNew: true,
+      intro: '4색 숫자 타일과 조커를 그룹·런으로 맞추어 내려놓고, 테이블을 재배치하며 손패를 먼저 비우는 타일 전략',
+      desc: '루미큐브 방식 · 4색 1~13 × 2 + 조커 2 = 106타일 · 그룹/런 · 최초 30점 · 테이블 재배치',
+      tags: ['루미큐브', '루미', '타일', '숫자', '조커', '타일 멜드', '보드', '전략']
+    },
+    {
+      key: 'sheriff', name: '황야의 보안관', emoji: '🤠', min: 1, max: 7, bots: true, minutes: 30,
+      genre: 'bluff', genreName: '블러핑·심리', isNew: true,
+      intro: '숨은 역할(보안관·부관·무법자·배신자)로 서부를 누비며 거리·사거리 안에서 카드 총격전을 벌이는 역할 심리 게임',
+      desc: '뱅! 방식 · 역할 배분 · 원형 거리 + 무기 사거리(1~5)·조준경·야생마 · 빵!/빗나감!/맥주/통/다이너마이트/감옥 등 22종 카드',
+      tags: ['뱅', '뱅!', 'bang', '서부', '보안관', '무법자', '배신자', '총격전', '역할', '카드', '황야의 보안관']
     }
   ];
 

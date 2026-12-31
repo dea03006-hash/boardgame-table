@@ -1315,3 +1315,121 @@ button.mc-card { cursor: pointer; }
 .ch-sq.check { box-shadow: inset 0 0 0 4px #c0392b; }
 .ch-moves { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 12.5px; font-weight: 700; color: var(--ink); max-height: 140px; overflow-y: auto; }
 .ch-mv { padding: 1px 5px; border-radius: 6px; background: #efe7d3; }
+
+/* =====================================================================
+   3차 B 피날레 — 19. 세계일주 보드 · 20. 타일 멜드 · 21. 황야의 보안관
+   ===================================================================== */
+
+/* ---- 19. 세계일주 보드 (부루마블) ---- */
+.wt-wrap { display: flex; justify-content: center; margin: 6px 0; }
+.wt-board {
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr));
+  width: 100%; max-width: 440px; aspect-ratio: 1 / 1; gap: 2px;
+}
+.wt-cell {
+  position: relative; min-width: 0; min-height: 0; border-radius: 5px; background: var(--ivory);
+  border: 1.5px solid var(--wood-pale); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 1px 0; color: var(--ink); overflow: hidden; line-height: 1.05;
+}
+.wt-cell.wt-city { background: #f9f5ea; }
+.wt-cell.wt-gold { background: #fdf1c7; }
+.wt-cell.wt-island { background: #d6eedd; }
+.wt-cell.wt-travel { background: #e2e0f7; }
+.wt-cell.wt-festival { background: #ffe3c2; }
+.wt-cell.wt-tax, .wt-cell.wt-fund { background: #f3e2d8; }
+.wt-cell.wt-start { background: #ffe9a8; border-color: var(--amber-deep); }
+.wt-cell.owned { box-shadow: inset 0 0 0 2px rgba(43,33,24,.4); }
+.wt-strip { position: absolute; left: 0; right: 0; top: 0; height: 5px; }
+.wt-emoji { font-size: 12px; line-height: 1; margin-top: 3px; }
+.wt-name { font-size: 8.6px; font-weight: 800; letter-spacing: -.3px; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.wt-price { font-size: 7.6px; font-weight: 700; color: var(--ink-sub); }
+.wt-own { position: absolute; left: 2px; bottom: 2px; width: 7px; height: 7px; border-radius: 50%; border: 1px solid #fff; }
+.wt-lvl { position: absolute; right: 1px; bottom: 0; font-size: 9px; line-height: 1; }
+.wt-toks { position: absolute; left: 2px; top: 7px; display: flex; flex-wrap: wrap; gap: 1px; max-width: 12px; }
+.wt-tok { width: 5px; height: 5px; border-radius: 50%; border: 1px solid rgba(255,255,255,.9); display: block; }
+.wt-center {
+  grid-area: 2 / 2 / 8 / 8; background: var(--felt-dark); border: 2px solid var(--wood); border-radius: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 5px; overflow: hidden;
+}
+.wt-dice { display: flex; gap: 6px; }
+.wt-dice .die { width: 30px; height: 30px; }
+.wt-dice .die .pip { width: 6px; height: 6px; }
+.wt-land { font-size: 11px; font-weight: 800; color: var(--amber); text-align: center; }
+.wt-card { font-size: 10.5px; font-weight: 800; color: var(--ivory); text-align: center; }
+.wt-btn { font-size: 11.5px; padding: 6px 8px; min-height: 34px; width: 100%; max-width: 210px; }
+.wt-travel-tip { font-size: 10px; font-weight: 800; color: var(--amber); }
+.wt-travel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; width: 100%; }
+.wt-tbtn {
+  font-size: 8.5px; font-weight: 800; padding: 3px 1px; border-radius: 5px; border: 1px solid var(--wood-light);
+  background: var(--ivory); color: var(--ink); min-height: 0; cursor: pointer;
+}
+.wt-wait { font-size: 11px; font-weight: 700; color: var(--text-on-felt-sub); text-align: center; }
+.wt-endtxt { font-size: 13px; font-weight: 800; color: var(--amber); }
+.wt-mine { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.wt-mine-item { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; background: var(--ivory-2); border-radius: 7px; padding: 2px 6px; }
+.wt-mine-toll { color: var(--ink-sub); font-size: 10.5px; }
+.wt-sell { font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 6px; border: 1px solid var(--wood-light); background: #fff6dc; color: var(--ink); cursor: pointer; }
+.ppill.dead { opacity: .5; text-decoration: line-through; }
+
+/* ---- 20. 타일 멜드 (루미큐브) ---- */
+.tm-table { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.tm-set {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 4px 5px; border-radius: 9px;
+  border: 2px solid var(--wood-pale); background: #1d3a2c;
+}
+.tm-set.ok { border-color: #4CAF7A; }
+.tm-set.bad { border-color: #E0605A; background: #3a1f1c; }
+.tm-set.focus { box-shadow: 0 0 0 2px var(--amber); }
+.tm-set-no { font-family: "Jua", Pretendard, sans-serif; font-size: 11px; color: var(--amber); min-width: 14px; }
+.tm-bad { font-size: 13px; margin-left: 2px; }
+.tm-tile {
+  display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 44px; border-radius: 7px;
+  font-family: "Black Han Sans", Pretendard, sans-serif; font-size: 17px; line-height: 1; padding: 0;
+  border: 2px solid rgba(0,0,0,.35); box-shadow: 0 2px 0 rgba(0,0,0,.35); color: #fff; flex: 0 0 auto; cursor: pointer;
+}
+.tm-tile.c0 { background: #C0392B; }
+.tm-tile.c1 { background: #2E6FD9; }
+.tm-tile.c2 { background: #D9A514; color: #2b1d05; }
+.tm-tile.c3 { background: #2b2b2b; }
+.tm-tile.joker { background: linear-gradient(135deg, #C0392B 0 25%, #D9A514 25% 50%, #2E6FD9 50% 75%, #2b2b2b 75% 100%); color: #fff; text-shadow: 0 1px 2px #000; }
+.tm-tile.sel { outline: 3px solid var(--amber); outline-offset: 1px; transform: translateY(-2px); }
+.tm-tile.taken { border-style: dashed; border-color: #ffb4a2; }
+.tm-tile:disabled { cursor: default; opacity: .96; }
+.tm-hand { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 4px 0; }
+.tm-hand .tm-tile { width: 30px; height: 40px; font-size: 16px; }
+.tm-actions { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 6px; }
+.tm-actions .btn { font-size: 11.5px; padding: 6px 8px; min-height: 34px; }
+.tm-warn { color: var(--ruby); font-weight: 800; }
+
+/* ---- 21. 황야의 보안관 (뱅!) ---- */
+.sh-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 6px 0; }
+@media (min-width: 700px) { .sh-players { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sh-pl { background: var(--ivory); border: 2px solid var(--wood-pale); border-radius: 9px; padding: 4px 6px; color: var(--ink); min-width: 0; }
+.sh-pl.on { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(242,181,68,.5); }
+.sh-pl.me { background: #fffaf0; }
+.sh-pl.dead { opacity: .55; background: #e6dccb; }
+.sh-pl-head { font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-role { font-size: 10.5px; font-weight: 800; color: var(--ink-sub); }
+.sh-hp { font-size: 11px; letter-spacing: -1px; line-height: 1.2; }
+.sh-eqrow { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; font-size: 12px; }
+.sh-eq { font-size: 13px; }
+.sh-cards { margin-left: auto; font-size: 10.5px; font-weight: 800; color: var(--ink-sub); }
+.sh-dist { font-size: 9.5px; font-weight: 700; color: var(--ink-dim); }
+.sh-front { font-size: 10px; font-weight: 800; color: var(--ruby); }
+.sh-hand { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 4px 0; }
+.sh-card {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 62px; min-height: 60px;
+  padding: 3px 2px; border-radius: 8px; border: 2px solid var(--wood-light); background: var(--ivory-2); color: var(--ink);
+  cursor: pointer; gap: 1px;
+}
+.sh-card.sel { outline: 3px solid var(--amber); outline-offset: 1px; background: #fff6dc; }
+.sh-emo { font-size: 18px; line-height: 1.05; }
+.sh-nm { font-size: 9.5px; font-weight: 800; line-height: 1.1; text-align: center; }
+.sh-actionbox { margin-top: 6px; padding: 6px; border-radius: 9px; background: #1d3a2c; border: 2px solid var(--wood); }
+.sh-actionbox .small-note { color: var(--ivory); }
+.sh-actionbox .tm-warn { color: #ffd18c; }
+.sh-targets { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+.sh-targets .btn { font-size: 11.5px; padding: 6px 8px; min-height: 34px; }
+.sh-reveal-wrap { display: flex; flex-wrap: wrap; gap: 5px 8px; }
+.sh-reveal { font-size: 11.5px; font-weight: 800; background: var(--ivory-2); border-radius: 7px; padding: 2px 6px; }
+.sh-respond { border-color: var(--ruby); }
