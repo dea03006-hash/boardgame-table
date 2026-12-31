@@ -1,5 +1,5 @@
 /* =====================================================================
-   MODES — ⚡ 스피드전(speed) vs 👑 클래식(classic) for all 21 games.
+   MODES — ⚡ 스피드전(speed) vs 👑 클래식(classic) for all 27 games.
    Single source of truth for:
      - the two mode buttons (label, emoji, tagline)
      - each game's DEFAULT mode (so old rooms / tests / URLs without a
@@ -24,7 +24,9 @@
     uno: 'speed', worldtrip: 'speed',
     liarbar: 'classic', court: 'classic', letter: 'classic', sixline: 'classic',
     muffin: 'classic', roach: 'classic', casino: 'classic', code: 'classic',
-    chess: 'classic', tilemeld: 'classic', sheriff: 'classic'
+    chess: 'classic', tilemeld: 'classic', sheriff: 'classic',
+    topten: 'speed', adultpack: 'speed', dictator: 'speed',
+    sheriffbag: 'speed', boomcat: 'speed', robo77: 'speed'
   };
 
   /* one-line core difference shown under the ⚡/👑 toggle (instant swap) */
@@ -112,6 +114,30 @@
     sheriff: {
       speed: '스피드 결전 — HP 보안관 4 · 나머지 3',
       classic: '정통 뱅! — HP 보안관 5 · 나머지 4 · 역할 배분 · 장비·사거리'
+    },
+    topten: {
+      speed: '⚡ 3라운드 · 실패 3회면 조기 종료 · 일상+드립 테마 · 성공 모두 +1',
+      classic: '👑 5라운드 · 전체 테마(일상+드립+상상) · 완벽 정렬 모두 +2 + 캡틴 🦄 +1 · 실패 시 캡틴은 맞힌 자리 수만큼'
+    },
+    adultpack: {
+      speed: '⚡ 10라운드 · 고른 미니게임 한 가지 · 이 중에 누가는 공개 지목 · 실패/벌칙 없음',
+      classic: '👑 20라운드 · 4종 미니게임 셔플 · 이 중에 누가는 비밀 지목 · 점수/벌칙 누적'
+    },
+    dictator: {
+      speed: '⚡ 빠른 템포 — 개혁 4장 / 수구 5장 통과 시 승리 · 거부권은 수구 3장부터',
+      classic: '👑 정통 — 개혁 5장 / 수구 6장 · 수구 3장 이후 비밀 수장 총리 당선 시 즉시 승리 · 거부권은 수구 5장부터'
+    },
+    sheriffbag: {
+      speed: '⚡ 인당 1회 보안관 교대(빠른 1바퀴) · 킹/퀸 보너스 없음',
+      classic: '👑 인당 2회 보안관 교대(정통 풀 게임) · 매 라운드 각 품목 킹/퀸 보너스 +5닢'
+    },
+    boomcat: {
+      speed: '⚡ 소형 덱 — 폭탄 1장 · 간식 1장 · 특수 압축 · 손패 2장',
+      classic: '👑 정통 풀 덱 — 폭탄 (인원-1)장 · 간식 (인원+1)장 · 손패 5장+간식 1장 · 전체 콤보/아니야!'
+    },
+    robo77: {
+      speed: '⚡ 서든데스 — 목숨 1개 · 손패 5장 · 첫 77 초과에 바로 탈락',
+      classic: '👑 정통 — 목숨 3개 · 손패 5장 · ⭐ 11·22·33·44·55·66 안착 보너스'
     }
   };
 

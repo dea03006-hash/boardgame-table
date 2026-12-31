@@ -1,5 +1,5 @@
 /* =====================================================================
-   CATALOG — single source of truth for the game catalog (21 games) and
+   CATALOG — single source of truth for the game catalog (27 games) and
    the pure search / genre / player-count filter used by BOTH the home
    screen and the lobby game-select screen.
    Works in the browser (window.BH_CATALOG) and in Node (module.exports).
@@ -162,6 +162,48 @@
       intro: '숨은 역할(보안관·부관·무법자·배신자)로 서부를 누비며 거리·사거리 안에서 카드 총격전을 벌이는 역할 심리 게임',
       desc: '뱅! 방식 · 역할 배분 · 원형 거리 + 무기 사거리(1~5)·조준경·야생마 · 빵!/빗나감!/맥주/통/다이너마이트/감옥 등 22종 카드',
       tags: ['뱅', '뱅!', 'bang', '서부', '보안관', '무법자', '배신자', '총격전', '역할', '카드', '황야의 보안관']
+    },
+    {
+      key: 'topten', name: '탑텐 TV', emoji: '📺', min: 2, max: 10, bots: false, minutes: 15,
+      genre: 'deduce', genreName: '추리·파티', isNew: true,
+      intro: '테마 질문에 각자 비밀 숫자(1~10)만큼의 힌트를 외치고, 캡틴이 오름차순으로 줄 세우는 디코 음성 파티 게임!',
+      desc: '탑텐(Top Ten) 방식 · 테마 질문 49종 · 비밀 숫자 1~10 · 캡틴 정렬 · 🦄 유니콘/💩 똥칩 · 3↔5라운드',
+      tags: ['탑텐', '탑텐TV', '탑텐 TV', 'topten', '비밀숫자', '비밀 숫자', '디코', '파티', '정렬', '질문', '음성']
+    },
+    {
+      key: 'adultpack', name: '어른들의 진실 질문', emoji: '🔥', min: 2, max: 10, bots: false, minutes: 20,
+      genre: 'bluff', genreName: '블러핑·심리', isNew: true,
+      intro: '밸런스 게임·손가락 접기·이 중에 누가?·진실 혹은 도전 — 순한맛/매운맛 19+ 수위를 고르는 술자리 파티팩',
+      desc: '4종 미니게임 · 순한맛/매운맛 19+ · 밸런스 게임·손가락 접기·이 중에 누가?·진실 혹은 도전 · 10↔20라운드',
+      tags: ['어른들의 진실 질문', '19금', '성인', '매운맛', '순한맛', '진실게임', '진실 혹은 도전', '밸런스', '밸런스 게임', '손가락접기', '손가락 접기', '이중에누가', '이 중에 누가', '질문', '술자리', '파티']
+    },
+    {
+      key: 'dictator', name: '비밀 의회', emoji: '🎩', min: 5, max: 10, bots: true, minutes: 30,
+      genre: 'deduce', genreName: '추리·파티', isNew: true,
+      intro: '개혁파·수구파·비밀 수장이 숨어 있는 의회에서 의장을 뽑고 입법 카드를 통과시키며 정체를 추리하는 비밀 투표 추리극',
+      desc: '시크릿 히틀러 방식 · 지명→찬반 투표→입법 3장 중 2장 · 조사·처형·특별 지명·정책 엿보기·거부권 · 개혁 5/수구 6(⚡ 4/5)',
+      tags: ['시크릿 히틀러', '히틀러', '비밀 의회', '비밀의회', '정치', '추리', '마피아', '투표', '파티', '입법', '의회']
+    },
+    {
+      key: 'sheriffbag', name: '국경 검문소', emoji: '💼', min: 3, max: 6, bots: true, minutes: 25,
+      genre: 'bluff', genreName: '블러핑·심리', isNew: true,
+      intro: '상인은 가방에 밀수품을 숨겨 "합법 물품"이라 속이고, 보안관은 뇌물을 받고 통과시키거나 검문하는 밀수 심리전',
+      desc: '노팅엄의 지방관 방식 · 합법 4종(사과·치즈·빵·닭) + 밀수품 4종(석궁·후추·비단·금화) · 선언·뇌물·검문 · 킹/퀸 보너스',
+      tags: ['노팅엄', '노팅엄의 지방관', '국경 검문소', '국경검문소', '검문', '밀수', '밀수품', '블러핑', '심리']
+    },
+    {
+      key: 'boomcat', name: '폭탄냥이', emoji: '💣', min: 2, max: 6, bots: true, minutes: 15,
+      genre: 'strategy', genreName: '전략·카드', isNew: true,
+      intro: '폭탄냥이를 뽑으면 간식(해체)이 없을 때 폭발! 공격·건너뛰기·미래보기·부탁·아니야!·고양이 콤보로 버티는 카드 생존전',
+      desc: '익스플로딩 키튼 방식 · 폭탄냥이/간식(해체) · 할퀴기·건너뛰기·미래보기·셔플·부탁·아니야!·고양이 콤보 2장',
+      tags: ['폭탄고양이', '폭탄냥이', '익스플로딩 키튼', '익스플로딩키튼', '카드', '생존', '파티', '폭탄', '고양이']
+    },
+    {
+      key: 'robo77', name: '숫자 77', emoji: '🔢', min: 1, max: 8, bots: true, minutes: 15,
+      genre: 'strategy', genreName: '전략·카드', isNew: true,
+      intro: '중앙 합계에 카드를 더해 가며 77을 넘기면 목숨(칩) -1! ×2·−10·0·방향 전환·한 번에 2장을 꺼내는 숫자 계산 카드 배틀',
+      desc: '로보77 방식 · +2~+10·0·−10·×2·방향 전환·한 번에 2장 · 77 초과 시 목숨 1개 차감 · ⭐ 11·22·33·44·55·66 보너스',
+      tags: ['로보77', '숫자 77', '숫자77', '계산', '카드', '스피드', '파티', '합계', '목숨']
     }
   ];
 

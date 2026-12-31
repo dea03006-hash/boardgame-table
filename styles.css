@@ -1490,3 +1490,78 @@ button.mc-card { cursor: pointer; }
   .mode-btn .mb-name { font-size: 13px; }
   .gv-mode-txt { font-size: 10.8px; }
 }
+
+/* ================= 4차 신작 6종 (탑텐 TV · 어른들의 진실 질문 · 비밀 의회 · 국경 검문소 · 폭탄냥이 · 숫자 77) ================= */
+/* --- 탑텐 TV --- */
+.tt-theme-text { font-size: 22px; font-weight: 900; line-height: 1.35; text-align: center; padding: 10px 4px 4px; }
+.tt-num-box { text-align: center; }
+.tt-num { font-size: 56px; font-weight: 900; color: #B45309; line-height: 1.1; }
+.tt-order { display: flex; flex-direction: column; gap: 6px; }
+.tt-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.04); }
+.tt-item.ok { background: #E7F5EC; }
+.tt-item.bad { background: #FBE9E7; }
+.tt-pos { width: 22px; text-align: center; font-weight: 800; opacity: .6; }
+.tt-numbadge { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; border-radius: 50%; background: #B45309; color: #fff; font-weight: 900; }
+.tt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.tt-mark { font-weight: 900; }
+.tt-row { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px dashed rgba(0,0,0,.08); }
+.tt-row b { flex: 1; }
+/* --- 어른들의 진실 질문 --- */
+.ap-text { font-size: 20px; font-weight: 900; line-height: 1.4; text-align: center; padding: 12px 4px; }
+.ap-truth { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.ap-tbox { background: rgba(0,0,0,.04); border-radius: 10px; padding: 10px; }
+.ap-tbox p { margin: 6px 0 0; font-weight: 700; line-height: 1.4; }
+@media (max-width: 420px) { .ap-truth { grid-template-columns: 1fr; } }
+/* --- 비밀 의회 --- */
+.dc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0 8px; font-weight: 800; flex-wrap: wrap; }
+.dc-players { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.dc-pl { border-radius: 10px; padding: 8px 10px; background: rgba(0,0,0,.04); font-size: 14px; line-height: 1.5; }
+.dc-pl.pres { outline: 2px solid #B45309; }
+.dc-pl.me { background: #EEF2FF; }
+.dc-pl.dead { opacity: .5; text-decoration: line-through; }
+.dc-badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 999px; margin-left: 4px; }
+.dc-badge.pres { background: #FDE68A; color: #7C2D12; }
+.dc-badge.chan { background: #C7D2FE; color: #1E3A8A; }
+.dc-badge.cand { background: #DDD6FE; color: #4C1D95; }
+.dc-role { font-size: 12px; font-weight: 800; opacity: .8; }
+.dc-cardbtn { min-width: 140px; padding: 12px 14px; font-weight: 800; line-height: 1.4; }
+.dc-peek { display: inline-block; padding: 8px 12px; border-radius: 10px; font-weight: 800; background: #EEF2FF; margin: 2px; }
+.dc-peek.fas { background: #FBE9E7; }
+/* --- 국경 검문소 --- */
+.sb-players { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.sb-pl { border-radius: 10px; padding: 8px 10px; background: rgba(0,0,0,.04); font-size: 13px; line-height: 1.5; }
+.sb-pl.sheriff { outline: 2px solid #B45309; }
+.sb-pl.me { background: #EEF2FF; }
+.sb-badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: #FDE68A; color: #7C2D12; margin-left: 4px; }
+.sb-decl { font-weight: 700; }
+.sb-bag { font-size: 13px; }
+.sb-bag.hidden { opacity: .6; }
+.sb-hand { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.sb-card { display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 6px 8px; border-radius: 10px; border: 2px solid transparent; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); font-size: 12px; font-weight: 800; cursor: pointer; }
+.sb-card.sel { border-color: #B45309; background: #FEF3C7; }
+.sb-card.contra { color: #B91C1C; }
+.sb-emo { font-size: 22px; }
+.sb-val { font-size: 11px; opacity: .7; }
+/* --- 폭탄냥이 --- */
+.bc-hand { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.bc-card { display: flex; flex-direction: column; align-items: center; min-width: 70px; padding: 6px 8px; border-radius: 10px; border: 2px solid transparent; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); font-size: 12px; font-weight: 800; cursor: pointer; }
+.bc-card.sel { border-color: #B45309; background: #FEF3C7; }
+.bc-card.defuse { opacity: .75; }
+.bc-emo { font-size: 22px; }
+.bc-actionbox { margin-top: 8px; padding: 8px; border-radius: 10px; background: rgba(0,0,0,.04); }
+/* --- 숫자 77 --- */
+.rb-sum-panel { text-align: center; }
+.rb-sum { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.rb-sum-label { font-size: 13px; font-weight: 800; opacity: .7; }
+.rb-sum-val { font-size: 54px; font-weight: 900; line-height: 1; color: #1D4ED8; }
+.rb-sum.warn .rb-sum-val { color: #B45309; }
+.rb-sum.danger .rb-sum-val { color: #B91C1C; }
+.rb-sum-max { font-size: 18px; font-weight: 800; opacity: .6; }
+.rb-bar { height: 10px; background: rgba(0,0,0,.08); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.rb-bar span { display: block; height: 100%; background: linear-gradient(90deg, #22C55E, #EAB308 60%, #EF4444); border-radius: 999px; }
+.rb-hit { background: #FDE68A; padding: 0 4px; border-radius: 4px; }
+.rb-hand { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.rb-card { display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 8px 10px; border-radius: 10px; border: 2px solid transparent; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 900; cursor: pointer; }
+.rb-card .rb-lbl { font-size: 20px; }
+.rb-card .rb-after { font-size: 12px; opacity: .75; }
+.rb-card.bust { color: #B91C1C; background: #FEE2E2; }
