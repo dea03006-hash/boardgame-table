@@ -26,7 +26,8 @@
     muffin: 'classic', roach: 'classic', casino: 'classic', code: 'classic',
     chess: 'classic', tilemeld: 'classic', sheriff: 'classic',
     topten: 'speed', adultpack: 'speed', dictator: 'speed',
-    sheriffbag: 'speed', boomcat: 'speed', robo77: 'speed'
+    sheriffbag: 'speed', boomcat: 'speed', robo77: 'speed',
+    janggi: 'speed', baduk: 'speed', shogi: 'speed', skull: 'speed', nothanks: 'speed'
   };
 
   /* one-line core difference shown under the ⚡/👑 toggle (instant swap) */
@@ -120,8 +121,8 @@
       classic: '👑 5라운드 · 전체 테마(일상+드립+상상) · 완벽 정렬 모두 +2 + 캡틴 🦄 +1 · 실패 시 캡틴은 맞힌 자리 수만큼'
     },
     adultpack: {
-      speed: '⚡ 10라운드 · 고른 미니게임 한 가지 · 이 중에 누가는 공개 지목 · 실패/벌칙 없음',
-      classic: '👑 20라운드 · 4종 미니게임 셔플 · 이 중에 누가는 비밀 지목 · 점수/벌칙 누적'
+      speed: '⚡ 10라운드 · 고른 미니게임 한 가지(또는 v2 카테고리) · 이 중에 누가는 공개 지목',
+      classic: '👑 20라운드 · 4종 미니게임 셔플(또는 v2 카테고리 8종 선택) · 비밀 지목 · 점수/벌칙 누적'
     },
     dictator: {
       speed: '⚡ 빠른 템포 — 개혁 4장 / 수구 5장 통과 시 승리 · 거부권은 수구 3장부터',
@@ -138,6 +139,26 @@
     robo77: {
       speed: '⚡ 서든데스 — 목숨 1개 · 손패 5장 · 첫 77 초과에 바로 탈락',
       classic: '👑 정통 — 목숨 3개 · 손패 5장 · ⭐ 11·22·33·44·55·66 안착 보너스'
+    },
+    janggi: {
+      speed: '⚡ 30수 제한 · 기물 점수 15점 이상 우세 시 조기 판정 (외통수 승리도 인정)',
+      classic: '👑 정통 대국 — 외통·빅장 금지·항복 · 300수 안전 캡'
+    },
+    baduk: {
+      speed: '⚡ 9×9 빠른 대국 · 활로/따내기 · 패스 2회 면적 계산 · 덤 6.5집',
+      classic: '👑 13×13 정통(대기실 19×19 옵션) · 면적 계산 · 덤 6.5집'
+    },
+    shogi: {
+      speed: '⚡ 5×5 미니 쇼기 · 승격·손패 드롭·2보 금지',
+      classic: '👑 9×9 정통 쇼기 · 상대 진영 3줄 승격(성말)·손패 드롭·2보 금지'
+    },
+    skull: {
+      speed: '⚡ 1승 선취 — 꽃 3·해골 1 · 깔기→입찰/패스→뒤집기',
+      classic: '👑 2승 선취 — 정통 스컬 · 실패 시 1장 무작위 폐기'
+    },
+    nothanks: {
+      speed: '⚡ 카드 18장(15장 제외) · 시작 칩 8개 · 최저점 승리',
+      classic: '👑 카드 24장(9장 제외) · 시작 칩 11개 · 최저점 승리'
     }
   };
 

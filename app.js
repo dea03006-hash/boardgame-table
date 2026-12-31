@@ -107,7 +107,12 @@ var GAME_INFO = {
   dictator: { name: '비밀 의회', emoji: '🎩', tag: '5~10인', desc: '시크릿 히틀러 방식 · 개혁파 vs 수구파 vs 비밀 수장 · 입법·특별 권한·거부권' },
   sheriffbag:{ name: '국경 검문소', emoji: '💼', tag: '3~6인', desc: '노팅엄의 지방관 방식 · 합법 4종 + 밀수품 4종 · 선언·뇌물·검문 · 킹/퀸 보너스' },
   boomcat:  { name: '폭탄냥이', emoji: '💣', tag: '2~6인', desc: '익스플로딩 키튼 방식 · 폭탄냥이/간식(해체) · 할퀴기·건너뛰기·미래보기·부탁·아니야!·고양이 콤보' },
-  robo77:   { name: '숫자 77', emoji: '🔢', tag: '1~8인', desc: '로보77 방식 · +2~+10·0·−10·×2·방향 전환·한 번에 2장 · 77 초과 시 목숨 -1' }
+  robo77:   { name: '숫자 77', emoji: '🔢', tag: '1~8인', desc: '로보77 방식 · +2~+10·0·−10·×2·방향 전환·한 번에 2장 · 77 초과 시 목숨 -1' },
+  janggi:   { name: '장기',      emoji: '🀄', tag: '2인',    desc: '9×10 한·초 포진 · 차·마·상·사·궁·포·졸/병 · 외통·빅장 금지 · ⚡ 30수/우세 판정 · 👑 정통' },
+  baduk:    { name: '바둑',      emoji: '🪨', tag: '2인',    desc: '활로·따내기·자충수·단패 금지 · 패스 2회 면적 집 계산 · ⚡ 9×9 · 👑 13×13(19×19 옵션)' },
+  shogi:    { name: '쇼기',      emoji: '🎴', tag: '2인',    desc: '승격(성말)·잡은 말 손패 드롭(타기)·2보 금지 · ⚡ 5×5 미니 · 👑 9×9 정통' },
+  skull:    { name: '스컬',      emoji: '💀', tag: '3~6인',  desc: '꽃 3 + 해골 1 · 깔기→입찰/패스→본인 스택 먼저 뒤집기 · 실패 시 1장 폐기 · ⚡ 1승 · 👑 2승' },
+  nothanks: { name: '노 땡스!',  emoji: '🎫', tag: '3~7인',  desc: '3~35 카드 · 칩으로 거절/받기 · 연속 숫자 최소만 점수 · 최저점 우승 · ⚡ 18장/칩 8 · 👑 24장/칩 11' }
 };
 var WW_ROLE_ORDER = ['wolf', 'minion', 'seer', 'robber', 'troublemaker', 'insomniac', 'hunter', 'tanner', 'villager'];
 var WW_NIGHT_INFO = {
@@ -129,7 +134,8 @@ function freshUi() {
     rqCard: null, rqTo: null, rqClaim: null, unoSel: null, unoColor: null, unoDeclare: true,
     cdTgt: null, chSel: null, chPromo: null,
     tm: null, shSel: null, shDisc: [],
-    sbSel: [], sbKind: null, sbBribe: 0, bcSel: null
+    sbSel: [], sbKind: null, sbBribe: 0, bcSel: null,
+    jgSel: null, sgSel: null, sgDrop: null
   };
 }
 var App = {
@@ -335,6 +341,7 @@ function onRoomChanged(prev, room) {
     App.ui.cdTgt = null; App.ui.chSel = null; App.ui.chPromo = null;
     App.ui.tm = null; App.ui.shSel = null; App.ui.shDisc = [];
     App.ui.sbSel = []; App.ui.sbKind = null; App.ui.sbBribe = 0; App.ui.bcSel = null;
+    App.ui.jgSel = null; App.ui.sgSel = null; App.ui.sgDrop = null;
     var s = room.state;
     if (!s || s.phase !== 'guess') App.ui.guess = '';
     if (!s || s.phase !== 'spyGuess') App.ui.sfGuess = '';
@@ -360,7 +367,13 @@ function turnSig(room) {
     s.sum == null ? '' : s.sum, s.playsLeft == null ? '' : s.playsLeft, s.turnsLeft == null ? '' : s.turnsLeft,
     s.peek ? s.peek.seat : '', s.submittedCount == null ? '' : s.submittedCount, s.captain == null ? '' : s.captain,
     s.choices ? s.choices.map(function (c) { return c == null ? '_' : 'x'; }).join('') : '',
-    s.seq == null ? '' : s.seq].join('|');
+    s.seq == null ? '' : s.seq,
+    s.lastMove ? (s.lastMove.from + '-' + s.lastMove.to + '-' + (s.lastMove.i == null ? '' : s.lastMove.i)) : '',
+    s.moveNo == null ? '' : s.moveNo, s.passes == null ? '' : s.passes, s.lastPass ? 1 : 0,
+    s.bid == null ? '' : s.bid, s.bidBy == null ? '' : s.bidBy, s.reveal ? (s.reveal.pos.join('') + ':' + s.reveal.count) : '',
+    s.lastRound ? (s.lastRound.round + ':' + (s.lastRound.success ? 1 : 0)) : '',
+    s.chipsOnCard == null ? '' : s.chipsOnCard, s.deckIdx == null ? '' : s.deckIdx, s.currentCard == null ? '' : s.currentCard,
+    s.prompt ? (s.prompt.mode + ':' + s.prompt.idx + ':' + (s.prompt.ans == null ? '' : s.prompt.ans)) : '', s.cat || '', s.round, s.challenger == null ? '' : s.challenger].join('|');
 }
 
 function createFlow() {
@@ -717,7 +730,7 @@ function viewLobby() {
     h += '<p class="small-note mt6">👑 방장은 준비 버튼 없이 바로 <b>🚀 게임 시작</b>을 누르면 돼요. (함께 들어온 사람만 준비 완료를 누르면 됩니다)</p>';
     h += '<div class="row mt10"><button class="btn" data-act="addBot">🤖 AI 봇 하나 넣기</button>' +
       '<button class="btn" data-act="fillBots">🤖 AI 봇 채우기</button></div>' +
-      '<p class="small-note mt6">AI 봇은 오목·오셀로·야추·보석 상인·성채의 도시·거짓말 주점·궁정 음모·비밀 편지·숫자 6줄·컵케이크 타임!·벌레 포커·컬러 원카드·카지노 다이스·비밀 코드·체스·세계일주 보드·타일 멜드·황야의 보안관·비밀 의회·국경 검문소·폭탄냥이·숫자 77에서 쓸 수 있어요. (라이어 게임·한밤의 늑대·스파이폴·탑텐 TV·어른들의 진실 질문은 사람끼리!)</p>';
+      '<p class="small-note mt6">AI 봇은 오목·오셀로·야추·보석 상인·성채의 도시·거짓말 주점·궁정 음모·비밀 편지·숫자 6줄·컵케이크 타임!·벌레 포커·컬러 원카드·카지노 다이스·비밀 코드·체스·세계일주 보드·타일 멜드·황야의 보안관·비밀 의회·국경 검문소·폭탄냥이·숫자 77·장기·바둑·쇼기·스컬·노 땡스!에서 쓸 수 있어요. (라이어 게임·한밤의 늑대·스파이폴·탑텐 TV·어른들의 진실 질문은 사람끼리!)</p>';
   } else {
     h += '<p class="small-note mt6">방장이 게임을 고르고 시작하면 알려드릴게요. 준비 완료를 눌러 주세요!</p>';
   }
@@ -889,9 +902,14 @@ function lobbySetupHtml(room, host) {
       '<button class="chip' + (st.spice === 'spicy' ? ' on' : '') + '" data-act="lSetup" data-k="spice" data-v="spicy"' + dis + '>🌶️ 매운맛 19+</button></div>';
     if (mode === 'speed') {
       h += '<div class="setup-row"><span class="small-note">미니게임</span>' +
-        BH.AdultPack.MODES.map(function (m) { return '<button class="chip' + ((st.mini || 'balance') === m.id ? ' on' : '') + '" data-act="lSetup" data-k="mini" data-v="' + m.id + '"' + dis + '>' + m.emoji + ' ' + m.name + '</button>'; }).join('') + '</div>';
+        BH.AdultPack.MODES.map(function (m) { return '<button class="chip' + (!st.cat && (st.mini || 'balance') === m.id ? ' on' : '') + '" data-act="lSetup" data-k="mini" data-v="' + m.id + '"' + dis + '>' + m.emoji + ' ' + m.name + '</button>'; }).join('') + '</div>';
     }
-    h += '<p class="small-note">세팅 요약: ' + n + '명 (사람끼리 · 술자리 파티) · ' + ((st.spice || 'mild') === 'spicy' ? '🌶️ 매운맛 19+ (성인 전용)' : '🍼 순한맛') + ' · ' + (mode === 'speed' ? '10라운드 · ' + BH.AdultPack.MINI_LABEL[st.mini || 'balance'] + ' 한 가지 · 공개 지목' : '20라운드 · 4종 미니게임 셔플 · 비밀 지목 · 점수/벌칙 누적') + '</p>';
+    h += '<div class="setup-row"><span class="small-note">v2 카테고리</span>' +
+      '<button class="chip' + (!st.cat ? ' on' : '') + '" data-act="lSetup" data-k="cat" data-v="none"' + dis + '>기본 ' + (mode === 'speed' ? '미니게임' : '4종 셔플') + '</button>' +
+      (BH.AdultPack.CATS || []).map(function (c) { return '<button class="chip' + (st.cat === c.id ? ' on' : '') + '" data-act="lSetup" data-k="cat" data-v="' + c.id + '"' + dis + '>' + c.emoji + ' ' + c.name + '</button>'; }).join('') + '</div>';
+    var catName = st.cat && BH.AdultPack.catOf ? (BH.AdultPack.catOf(st.cat).emoji + ' ' + BH.AdultPack.catOf(st.cat).name) : '';
+    h += '<p class="small-note">세팅 요약: ' + n + '명 (사람끼리 · 술자리 파티) · ' + ((st.spice || 'mild') === 'spicy' ? '🌶️ 매운맛 19+ (성인 전용)' : '🍼 순한맛') + ' · ' +
+      (st.cat ? catName + ' 카테고리로 ' + (mode === 'speed' ? 10 : 20) + '라운드' : (mode === 'speed' ? '10라운드 · ' + BH.AdultPack.MINI_LABEL[st.mini || 'balance'] + ' 한 가지 · 공개 지목' : '20라운드 · 4종 미니게임 셔플 · 비밀 지목 · 점수/벌칙 누적')) + ' · 게임 중에도 방장이 카테고리 칩으로 전환 가능</p>';
   } else if (key === 'dictator') {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < 5 ? ' · ⚠️ 최소 5명 — 🤖 AI 봇을 채워 주세요' : '') + ' · 개혁파 vs 수구파 vs 비밀 수장(의장 후보) · ' + (mode === 'speed' ? '⚡ 개혁 4 / 수구 5 승리 · 거부권은 수구 3장부터' : '👑 개혁 5 / 수구 6 승리 · 수구 3장 이후 비밀 수장 총리 당선 시 즉시 승리 · 거부권은 수구 5장부터') + '</p>';
   } else if (key === 'sheriffbag') {
@@ -900,6 +918,20 @@ function lobbySetupHtml(room, host) {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · ' + (mode === 'speed' ? '⚡ 소형 덱: 폭탄 1장 · 간식 1장 · 손패 2장' : '👑 정통 풀 덱: 폭탄 ' + (n - 1) + '장 · 간식 ' + (n + 1) + '장 · 손패 5장+간식 1장') + ' · 할퀴기·건너뛰기·미래보기·셔플·부탁·아니야!·고양이 콤보</p>';
   } else if (key === 'robo77') {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · ' + (mode === 'speed' ? '⚡ 목숨 1개(서든데스)' : '👑 목숨 3개 · ⭐ 11·22·33·44·55·66 보너스') + ' · 손패 5장 · 합계 77 초과 시 목숨 -1 · +2~+10·0·−10·×2·방향 전환·한 번에 2장</p>';
+  } else if (key === 'janggi') {
+    h += '<p class="small-note">세팅 요약: 2인 대전 (' + esc(room.players[0] ? room.players[0].name : 'P1') + ' 초 vs ' + esc(room.players[1] ? room.players[1].name : 'P2') + ' 한) · ' + (mode === 'speed' ? '⚡ 30수 제한 또는 기물 점수 15점 우세 조기 판정' : '👑 정통 — 외통·빅장 금지·항복 · 300수 안전 캡') + ' · 9×10 기본 포진(차·마·상·사·궁·포·졸/병) · AI 봇 대전 가능</p>';
+  } else if (key === 'baduk') {
+    if (mode === 'classic') {
+      h += '<div class="setup-row"><span class="small-note">판 크기</span>' +
+        [13, 19].map(function (bs) { return '<button class="chip' + ((st.boardSize || 13) === bs ? ' on' : '') + '" data-act="lSetup" data-k="boardSize" data-v="' + bs + '"' + dis + '>' + bs + '×' + bs + (bs === 13 ? ' (기본)' : ' (대국)') + '</button>'; }).join('') + '</div>';
+    }
+    h += '<p class="small-note">세팅 요약: 2인 대전 (흑 vs 백) · ' + (mode === 'speed' ? '⚡ 9×9 빠른 대국' : '👑 ' + (st.boardSize || 13) + '×' + (st.boardSize || 13) + ' 정통') + ' · 교차점 착수·활로 0 따내기·자충수/단패 금지·패스 2회 종료 · 중국식 면적 계산 + 백 덤 6.5집 · AI 봇 대전 가능</p>';
+  } else if (key === 'shogi') {
+    h += '<p class="small-note">세팅 요약: 2인 대전 (선수 vs 후수) · ' + (mode === 'speed' ? '⚡ 5×5 미니 쇼기(왕·비·각·금·은·보 3)' : '👑 9×9 정통 쇼기(왕·비·각·금·은·계·향·보 9)') + ' · 상대 진영에서 자동 승격(성말)·잡은 말 손패 드롭·2보 금지·체크메이트 · AI 봇 대전 가능</p>';
+  } else if (key === 'skull') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < 3 ? ' · ⚠️ 최소 3명 — AI 봇을 채워 주세요' : '') + ' · ' + (mode === 'speed' ? '⚡ 1승 선취' : '👑 2승 선취') + ' · 각자 꽃 3 + 해골 1 · 2차례 깔기 → 입찰/패스 → 본인 스택 먼저 뒤집기 · 해골 나오면 1장 무작위 폐기</p>';
+  } else if (key === 'nothanks') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < 3 ? ' · ⚠️ 최소 3명 — AI 봇을 채워 주세요' : '') + ' · ' + (mode === 'speed' ? '⚡ 카드 18장(15장 제외) · 시작 칩 8개' : '👑 카드 24장(9장 제외) · 시작 칩 11개') + ' · 3~35 카드 · 거절(칩 1개)/받기 · 연속 숫자 최소만 점수 − 남은 칩 · 최저점 승리</p>';
   } else if (key === 'yacht') {
     h += '<p class="small-note">세팅 요약: ' + n + '명 순차 진행 · 5주사위 × 최대 3굴림 · 12라운드 · 상단 63점↑ 보너스 +35' + (mode === 'classic' ? ' · 정통 점수표(풀하우스 25·S 30·L 40·추가 야추 +100)' : '') + '</p>';
   } else if (key === 'gems') {
@@ -933,7 +965,8 @@ function viewGame() {
     roach: viewRoach, uno: viewUno, casino: viewCasino, code: viewCode, chess: viewChess,
     worldtrip: viewWorldTrip, tilemeld: viewTileMeld, sheriff: viewSheriff,
     topten: viewTopTen, adultpack: viewAdult, dictator: viewDictator,
-    sheriffbag: viewSheriffBag, boomcat: viewBoomCat, robo77: viewRobo } ;
+    sheriffbag: viewSheriffBag, boomcat: viewBoomCat, robo77: viewRobo,
+    janggi: viewJanggi, baduk: viewBaduk, shogi: viewShogi, skull: viewSkull, nothanks: viewNoThanks } ;
   h += views[gk](room, ps, seat);
   return h;
 }
@@ -2994,17 +3027,38 @@ function viewTopTen(room, s, seat) {
   return h;
 }
 
-/* ---------------- 23. 어른들의 진실 질문 (🔥) ---------------- */
+/* ---------------- 23. 어른들의 진실 질문 (🔥) + v2 카테고리 확장 ---------------- */
+function apChoiceLabel(s, rr, k) {
+  var c = rr.choices ? rr.choices[k] : null;
+  var kind = rr.kind, p = s.prompt || {};
+  if (kind === 'judge') {
+    if (k === s.challenger) return c === 'done' ? '🗣 설명 도전' : '🙈 포기(벌칙)';
+    return c === 'ok' ? '👍 인정' : (c === 'no' ? '👎 불인정' : '?');
+  }
+  if (kind === 'who') return (c != null && c !== 'hidden') ? ('👉 ' + esc(s.names[c])) : '?';
+  if (kind === 'history') return c === 'tell' ? '🫣 폭로' : '⏭ 패스(벌칙)';
+  if (kind === 'balance') return c === 'a' ? p.a : (c === 'b' ? p.b : '?');
+  if (kind === 'quiz') { var qv = Number(c); return (p.opts && p.opts[qv] ? p.opts[qv] : '?') + (qv === p.ans ? ' ✅' : ' ❌'); }
+  if (kind === 'spin') return c === 'go' ? '🔥 도전' : '🙈 포기(벌칙)';
+  if (kind === 'secret') return c === 'confess' ? '🤫 고백' : '🤐 비밀';
+  if (kind === 'dare') return c === 'a' ? p.a : (c === 'b' ? p.b : '⏭ 패스(벌칙)');
+  if (rr.mode === 'balance') return c === 'a' ? p.a : (c === 'b' ? p.b : '?');
+  if (rr.mode === 'finger') return c === 'yes' ? '🙋 해봤다' : '🙅 안 해봤다';
+  if (rr.mode === 'truth') return c === 'truth' ? '🗣️ 진실' : (c === 'dare' ? '🎯 도전' : '⏭ 패스');
+  return (c != null && c !== 'hidden') ? ('👉 ' + esc(s.names[c])) : '?';
+}
 function viewAdult(room, s, seat) {
   var host = BH_ROOM.isHost(room, App.me.id);
   var AP = BH.AdultPack;
-  var h = '';
+  var h = '', i;
   var myCh = s.choices[seat];
   var placed = myCh != null;
-  var modeName = AP.MINI_LABEL[s.mode];
-  h += '<div class="turn-bar"><span class="grow">🔥 어른들의 진실 질문</span><span class="sub">라운드 ' + s.round + '/' + s.maxRounds + ' · ' + modeName + ' · ' + (s.spice === 'spicy' ? '🌶️ 매운맛 19+' : '🍼 순한맛') + '</span></div>';
+  var V2 = AP.catOf && AP.CATS;
+  var modeName = AP.MINI_LABEL[s.mode] || (V2 && AP.catOf(s.mode) ? (AP.catOf(s.mode).emoji + ' ' + AP.catOf(s.mode).name) : s.mode);
+  var kind = s.prompt && s.prompt.kind;
+  h += '<div class="turn-bar"><span class="grow">🔥 어른들의 진실 질문</span><span class="sub">라운드 ' + s.round + '/' + s.maxRounds + ' · ' + modeName + ' · ' + (s.spice === 'spicy' ? '🌶️ 매운맛 19+' : '🍼 순한맛') + (s.gameMode === 'classic' ? ' · 👑' : ' · ⚡') + '</span></div>';
   h += '<div class="player-pills">';
-  for (var i = 0; i < s.n; i++) h += '<span class="ppill' + (i === seat ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + ' · ' + s.scores[i] + '점' + (s.folds[i] ? ' · 벌칙' + s.folds[i] : '') + '</span>';
+  for (i = 0; i < s.n; i++) h += '<span class="ppill' + (i === seat ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + ' · ' + s.scores[i] + '점' + (s.folds[i] ? ' · 벌칙' + s.folds[i] : '') + '</span>';
   h += '</div>';
   if (s.over) {
     h += '<div class="result-box"><h3>🏆 ' + esc(s.result.winners.map(function (w) { return s.names[w]; }).join(', ')) + ' 우승!</h3><div class="rs-msg">' + esc(s.result.reason) + '</div></div>';
@@ -3013,11 +3067,63 @@ function viewAdult(room, s, seat) {
     if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-10).map(esc).join('<br>') + '</div>';
     return h;
   }
+  /* v2 카테고리 칩 (대기실에서 고른 카테고리 + 게임 중 방장 즉시 전환) */
+  if (V2 && AP.CATS && AP.CATS.length) {
+    h += '<div class="panel ap-catpanel"><div class="panel-head"><h3>🎚 카테고리</h3><span class="sub">' + (host ? '방장이 누르면 이번 라운드가 그 카테고리로 바뀜' : '방장이 고르는 카테고리') + '</span></div><div class="row wrap">' +
+      AP.CATS.map(function (c) {
+        return '<button class="chip sm ap-cat' + (s.cat === c.id ? ' on' : '') + '" data-act="apCat" data-v="' + c.id + '"' + (host ? '' : ' disabled') + '>' + c.emoji + ' ' + c.name + '</button>';
+      }).join('') + '</div></div>';
+  }
   h += '<div class="panel ap-prompt"><div class="panel-head"><h3>' + modeName + ' · 라운드 ' + s.round + '</h3><span class="sub">' + (s.spice === 'spicy' ? '19+ 매운맛' : '순한맛') + '</span></div>';
-  h += '<div class="ap-text">' + esc(s.prompt.text) + '</div>';
+  if (s.mode === 'taboo') {
+    h += '<div class="ap-text">🚫 금지어 없이 설명하세요!</div>';
+    h += '<div class="ap-taboo-topic">' + esc(s.prompt.topic) + '</div>';
+    h += '<div class="ap-banned">금지어: ' + (s.prompt.banned || []).map(function (b) { return '<span class="ap-ban">' + esc(b) + '</span>'; }).join(' ') + '</div>';
+  } else if (s.mode === 'choseong') {
+    h += '<div class="ap-text">🔤 초성 퀴즈 — ' + esc(s.prompt.tip) + '</div>';
+    h += '<div class="ap-hint">' + esc(s.prompt.hint) + '</div>';
+  } else if (s.mode === 'roulette') {
+    h += '<div class="ap-text">🎰 수위 랜덤 룰렛 — ' + esc((AP.LV_LABEL && AP.LV_LABEL[s.prompt.level]) || '') + '</div>';
+    h += '<div class="ap-text">' + esc(s.prompt.text) + '</div>';
+  } else if (s.mode === 'redflag') {
+    h += '<div class="ap-text">🚩 이 행동, 레드 플래그일까?</div>';
+    h += '<div class="ap-text">' + esc(s.prompt.q) + '</div>';
+  } else if (s.mode === 'dare') {
+    h += '<div class="ap-text">🔥 둘 중 하나는 꼭!</div>';
+    h += '<div class="ap-truth"><div class="ap-tbox"><b>A</b><p>' + esc(s.prompt.a) + '</p></div><div class="ap-tbox"><b>B</b><p>' + esc(s.prompt.b) + '</p></div></div>';
+  } else {
+    h += '<div class="ap-text">' + esc(s.prompt.text) + '</div>';
+  }
   if (s.phase === 'play') {
     if (!placed) {
-      if (s.mode === 'balance') {
+      if (kind === 'judge') {
+        if (seat === s.challenger) {
+          h += '<div class="banner dark">🎤 이번 도전자는 <b>' + esc(s.names[seat]) + ' (나)</b>! 금지어를 쓰지 않고 주제를 설명하세요.</div>';
+          h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="done">🗣 설명 완료! (+2)</button><button class="btn" data-act="apChoose" data-v="pass">🙈 못 하겠어요 (벌칙 +1)</button></div>';
+        } else {
+          h += '<div class="banner dark">🎤 도전자: <b>' + esc(s.names[s.challenger]) + '</b> — 설명을 듣고 인정 여부를 투표하세요!</div>';
+          h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="ok">👍 인정! (성공 +2)</button><button class="btn" data-act="apChoose" data-v="no">👎 불인정 (벌칙 +1)</button></div>';
+        }
+      } else if (kind === 'who') {
+        h += '<p class="small-note">👉 ' + (s.gameMode === 'speed' ? '공개 지목 — 누구를 지목하는지 바로 보여요!' : '비밀 지목 — 모두 고르면 공개!') + ' (' + (s.submittedCount || 0) + '/' + s.n + ' 완료)</p>';
+        h += '<div class="row wrap center">';
+        for (var q = 0; q < s.n; q++) if (q !== seat) h += '<button class="btn sm" data-act="apChoose" data-v="' + q + '">👉 ' + esc(s.names[q]) + '</button>';
+        h += '</div>';
+      } else if (kind === 'history') {
+        h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="tell">🫣 폭로하기 (+2)</button><button class="btn" data-act="apChoose" data-v="pass">⏭ 패스 (벌칙 +1)</button></div>';
+      } else if (kind === 'balance') {
+        h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="a">' + esc(s.prompt.a) + '</button><button class="btn amber" data-act="apChoose" data-v="b">' + esc(s.prompt.b) + '</button></div>';
+      } else if (kind === 'quiz') {
+        h += '<div class="row wrap center mt10">' + (s.prompt.opts || []).map(function (op, oi) {
+          return '<button class="btn amber" data-act="apChoose" data-v="' + oi + '">' + esc(op) + '</button>';
+        }).join('') + '</div>';
+      } else if (kind === 'spin') {
+        h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="go">🔥 도전! (+2)</button><button class="btn" data-act="apChoose" data-v="fold">🙈 포기 (벌칙 +1)</button></div>';
+      } else if (kind === 'secret') {
+        h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="confess">🤫 고백한다 (+2 · 혼자만이면 +3!)</button><button class="btn" data-act="apChoose" data-v="hide">🤐 비밀 지킨다 (0점)</button></div>';
+      } else if (kind === 'dare') {
+        h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="a">A. ' + esc(s.prompt.a) + ' (+2)</button><button class="btn amber" data-act="apChoose" data-v="b">B. ' + esc(s.prompt.b) + ' (+2)</button><button class="btn" data-act="apChoose" data-v="pass">⏭ 패스 (벌칙 +1)</button></div>';
+      } else if (s.mode === 'balance') {
         h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="a">' + esc(s.prompt.a) + '</button><button class="btn amber" data-act="apChoose" data-v="b">' + esc(s.prompt.b) + '</button></div>';
       } else if (s.mode === 'finger') {
         h += '<div class="row wrap center mt10"><button class="btn amber" data-act="apChoose" data-v="yes">🙋 해봤다 (손가락 접기)</button><button class="btn" data-act="apChoose" data-v="no">🙅 안 해봤다 (+1점)</button></div>';
@@ -3027,12 +3133,12 @@ function viewAdult(room, s, seat) {
       } else {
         h += '<p class="small-note">👉 ' + (s.gameMode === 'speed' ? '공개 지목 — 누구를 지목하는지 바로 보여요!' : '비밀 지목 — 모두 고르면 공개!') + ' (' + (s.submittedCount || 0) + '/' + s.n + ' 완료)</p>';
         h += '<div class="row wrap center">';
-        for (var q = 0; q < s.n; q++) if (q !== seat) h += '<button class="btn sm" data-act="apChoose" data-v="' + q + '">👉 ' + esc(s.names[q]) + '</button>';
+        for (var q3 = 0; q3 < s.n; q3++) if (q3 !== seat) h += '<button class="btn sm" data-act="apChoose" data-v="' + q3 + '">👉 ' + esc(s.names[q3]) + '</button>';
         h += '</div>';
       }
     } else {
       h += '<p class="small-note mt10">✅ 선택 완료! 다른 사람을 기다리는 중… (' + (s.submittedCount || 0) + '/' + s.n + ')</p>';
-      if (s.mode === 'who' && s.gameMode === 'speed') {
+      if (kind === 'who' && s.gameMode === 'speed') {
         h += '<div class="row wrap center mt10">';
         for (var q2 = 0; q2 < s.n; q2++) {
           var chv = s.choices[q2];
@@ -3049,16 +3155,12 @@ function viewAdult(room, s, seat) {
     rr.lines.forEach(function (l) { h += '<div class="banner dark">' + esc(l) + '</div>'; });
     h += '<div class="tt-order">';
     s.names.forEach(function (nm, k) {
-      var c = rr.choices[k], txt = '';
-      if (rr.mode === 'balance') txt = c === 'a' ? s.prompt.a : (c === 'b' ? s.prompt.b : '?');
-      else if (rr.mode === 'finger') txt = c === 'yes' ? '🙋 해봤다' : '🙅 안 해봤다';
-      else if (rr.mode === 'truth') txt = c === 'truth' ? '🗣️ 진실' : (c === 'dare' ? '🎯 도전' : '⏭ 패스');
-      else txt = (c != null && c !== 'hidden') ? ('👉 ' + s.names[c]) : '?';
-      h += '<div class="tt-item ' + (rr.points[k] > 0 ? 'ok' : '') + '"><span class="tt-name">' + pdot(k) + esc(nm) + (k === seat ? ' <b>(나)</b>' : '') + '</span><span class="sub">' + esc(txt) + '</span>' + (rr.points[k] > 0 ? '<span class="tt-mark">+' + rr.points[k] + '</span>' : '') + '</div>';
+      var c = rr.choices[k], txt = apChoiceLabel(s, rr, k);
+      h += '<div class="tt-item ' + (rr.points[k] > 0 ? 'ok' : '') + '"><span class="tt-name">' + pdot(k) + esc(nm) + (k === seat ? ' <b>(나)</b>' : '') + '</span><span class="sub">' + txt + '</span>' + (rr.points[k] > 0 ? '<span class="tt-mark">+' + rr.points[k] + '</span>' : '') + '</div>';
     });
     h += '</div></div>';
     h += host ? '<div class="row center"><button class="btn amber big" data-act="apNext">' + (rr.final ? '🏁 최종 결과 보기' : '▶ 다음 라운드') + '</button></div>' : '<p class="felt-note center">방장이 다음으로 넘기길 기다리는 중…</p>';
-  }
+  } else { h += '</div>'; }
   if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
   return h;
 }
@@ -3392,6 +3494,284 @@ function viewRobo(room, s, seat) {
 /* =====================================================================
    EVENTS
    ===================================================================== */
+/* =====================================================================
+   28~32. 5차A 신작 5종 뷰 (장기 · 바둑 · 쇼기 · 스컬 · 노 땡스!)
+   ===================================================================== */
+function jgPieceKo(p) {
+  var nm = { C: '차', P: '포', M: '마', E: '상', A: '사', G: '궁', J: p.s === 0 ? '졸' : '병' }[p.t] || '?';
+  return nm;
+}
+function viewJanggi(room, s, seat) {
+  var JG = BH.Janggi, host = BH_ROOM.isHost(room, App.me.id);
+  var myTurn = !s.over && s.turn === seat;
+  var h = '';
+  var stTxt = s.over ? '게임 종료' : myTurn ? ('👉 내 차례 (' + (seat === 0 ? '초' : '한') + ')') : esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례');
+  if (s.check && !s.over) stTxt += ' · <b style="color:#ffb4a2">체크!</b>';
+  h += '<div class="turn-bar"><span class="grow">🀄 장기' + (s.gameMode === 'speed' ? ' ⚡' : ' 👑') + ' · ' + stTxt + '</span><span class="sub">' + esc(s.names[0]) + '(초) vs ' + esc(s.names[1]) + '(한) · ' + s.moveNo + '/' + s.plyLimit + '수</span></div>';
+  h += '<div class="jg-score"><span class="jg-sc0">초 기물 <b>' + s.material[0] + '</b></span><span class="jg-sc1">한 기물 <b>' + s.material[1] + '</b></span></div>';
+  var legal = myTurn ? JG.legalMoves(s, seat) : [];
+  var sel = App.ui.jgSel;
+  var targets = [];
+  if (sel != null) legal.forEach(function (m) { if (m.from === sel) targets.push(m.to); });
+  h += '<div class="jg-board">';
+  for (var i = 0; i < 90; i++) {
+    var r = Math.floor(i / 9), c = i % 9, pc = s.board[i];
+    var cls = 'jg-cell';
+    if (c >= 3 && c <= 5 && (r <= 2 || r >= 7)) cls += ' palace';
+    if (pc) cls += ' has jg-s' + pc.s;
+    if (s.lastMove && (s.lastMove.from === i || s.lastMove.to === i)) cls += ' last';
+    if (targets.indexOf(i) >= 0) cls += ' target';
+    if (sel === i) cls += ' sel';
+    if (pc && pc.t === 'G' && s.check && pc.s === s.turn) cls += ' check';
+    var clickable = myTurn && ((pc && pc.s === seat) || targets.indexOf(i) >= 0);
+    h += '<button class="' + cls + '" data-act="jgCell" data-i="' + i + '"' + (clickable ? '' : ' disabled') + '>' + (pc ? jgPieceKo(pc) : '') + '</button>';
+  }
+  h += '</div>';
+  if (s.over) {
+    h += '<div class="result-box"><h3>' + (s.winner === -1 ? '🤝 무승부' : '🏆 ' + esc(s.names[s.winner]) + ' (' + (s.winner === 0 ? '초' : '한') + ') 승리!') + '</h3><div class="rs-msg">' + esc(s.reason) + '</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+  } else if (myTurn) {
+    h += '<p class="felt-note center mt6">' + (sel != null ? '초록 칸 중 이동할 곳을 고르세요.' : '내 기물(' + (seat === 0 ? '초·아래' : '한·위') + ')을 골라 이동하세요.') + '</p>';
+    if (s.gameMode === 'classic') h += '<div class="row center mt6"><button class="btn sm" data-act="jgResign">🏳 항복</button></div>';
+  } else {
+    h += '<p class="felt-note center mt6">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+  }
+  h += '<div class="panel"><div class="panel-head"><h3>기보</h3><span class="sub">' + s.moveNo + '수</span></div><div class="ch-moves">' +
+    (s.history.length ? s.history.slice(-24).map(function (mv) { return '<span class="ch-mv">' + esc(mv) + '</span>'; }).join(' ') : '<span class="small-note">아직 이동 없음</span>') + '</div></div>';
+  return h;
+}
+
+function viewBaduk(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var myP = seat + 1;
+  var myTurn = !s.over && (s.turn - 1) === seat;
+  var h = '';
+  var stTxt = s.over ? '게임 종료' : myTurn ? ('👉 내 차례 (' + (myP === 1 ? '흑' : '백') + ')') : esc(s.names[s.turn - 1]) + (room.seatBots[s.turn - 1] ? ' 🤖 생각 중…' : ' 차례');
+  h += '<div class="turn-bar"><span class="grow">🪨 바둑' + (s.gameMode === 'speed' ? ' ⚡ 9×9' : ' 👑 ' + s.size + '×' + s.size) + ' · ' + stTxt + '</span><span class="sub">' + esc(s.names[0]) + '(흑) vs ' + esc(s.names[1]) + '(백) · ' + s.moveNo + '수</span></div>';
+  h += '<div class="bd-info"><span>⚫ 흑 따냄 ' + (s.captures[1] || 0) + '</span><span>⚪ 백 따냄 ' + (s.captures[2] || 0) + '</span><span>' + (s.passes > 0 ? '⏭ 연속 패스 ' + s.passes + '/2' : '') + '</span></div>';
+  h += '<div class="bd-board bd-n' + s.size + '" style="grid-template-columns:repeat(' + s.size + ',1fr)">';
+  for (var i = 0; i < s.size * s.size; i++) {
+    var v = s.board[i];
+    var cls = 'bd-cell' + (v === 1 ? ' b' : v === 2 ? ' w' : '');
+    if (s.lastMove && s.lastMove.i === i) cls += ' last';
+    var clickable = myTurn && v === 0;
+    h += '<button class="' + cls + '" data-act="bdPoint" data-i="' + i + '"' + (clickable ? '' : ' disabled') + ' aria-label="' + (i + 1) + '"></button>';
+  }
+  h += '</div>';
+  if (s.over) {
+    var sc = s.score || {};
+    h += '<div class="result-box"><h3>' + (s.winner === 1 ? '⚫' : '⚪') + ' 🏆 ' + esc(s.names[s.winner - 1]) + ' 승리!</h3><div class="rs-msg">' + esc(s.reason) + '</div>' +
+      '<p class="small-note">면적 점수 — 흑 ' + sc.black + ' (돌 ' + sc.blackStones + ' + 집 ' + sc.blackTerritory + ') · 백 ' + sc.white + ' (돌 ' + sc.whiteStones + ' + 집 ' + sc.whiteTerritory + ' + 덤 ' + sc.komi + ')</p></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+  } else if (myTurn) {
+    h += '<div class="row center mt6"><button class="btn" data-act="bdPass">⏭ 패스 (2회 연속이면 종료)</button><button class="btn sm" data-act="bdResign">🏳 기권</button></div>';
+    h += '<p class="felt-note center mt6">빈 교차점을 눌러 내 돌(' + (myP === 1 ? '흑' : '백') + ')을 놓으세요. 활로가 0이 된 상대 돌은 자동으로 따내요.</p>';
+  } else {
+    h += '<p class="felt-note center mt6">' + esc(s.names[s.turn - 1]) + (room.seatBots[s.turn - 1] ? ' 🤖 생각 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+  }
+  if (s.log && s.log.length) h += '<div class="panel"><div class="panel-head"><h3>기보</h3><span class="sub">최근 ' + Math.min(8, s.log.length) + '수</span></div><div class="ch-moves">' + s.log.slice(-8).map(function (l) { return '<span class="ch-mv">' + esc(l) + '</span>'; }).join(' ') + '</div></div>';
+  return h;
+}
+
+function sgPieceChar(code) {
+  var base = code[1], pro = code.length > 2;
+  var nm = pro ? ({ R: '龍', B: '馬', S: '全', N: '圭', L: '杏', P: 'と' }[base] || base) : ({ K: '王', R: '飛', B: '角', G: '金', S: '銀', N: '桂', L: '香', P: '歩' }[base] || base);
+  return nm;
+}
+function viewShogi(room, s, seat) {
+  var SG = BH.Shogi, host = BH_ROOM.isHost(room, App.me.id);
+  var myTurn = !s.over && s.turn === seat;
+  var h = '';
+  var stTxt = s.over ? '게임 종료' : myTurn ? ('👉 내 차례 (' + (seat === 0 ? '선수·아래' : '후수·위') + ')') : esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례');
+  if (s.check && !s.over) stTxt += ' · <b style="color:#ffb4a2">체크!</b>';
+  h += '<div class="turn-bar"><span class="grow">🎴 쇼기' + (s.gameMode === 'speed' ? ' ⚡ 5×5' : ' 👑 9×9') + ' · ' + stTxt + '</span><span class="sub">' + esc(s.names[0]) + '(선) vs ' + esc(s.names[1]) + '(후) · ' + s.moveNo + '/' + s.capPlies + '수</span></div>';
+  h += '<div class="sg-hands"><b>내 손패</b> ';
+  var myHand = (s.hands && s.hands[seat]) || [];
+  if (!myHand.length) h += '<span class="small-note">없음 (상대 기물을 잡으면 손패로 들어와요)</span>';
+  else {
+    var seen = {};
+    myHand.forEach(function (t) {
+      seen[t] = (seen[t] || 0) + 1;
+    });
+    Object.keys(seen).forEach(function (t) {
+      var picked = App.ui.sgDrop === t;
+      h += '<button class="btn sm' + (picked ? ' amber' : '') + '" data-act="sgHandPick" data-t="' + t + '"' + (myTurn ? '' : ' disabled') + '>' + sgPieceChar('0' + t) + ' ×' + seen[t] + (picked ? ' — 놓을 칸!' : '') + '</button> ';
+    });
+  }
+  h += '</div>';
+  var legal = myTurn ? SG.genMoves(s, seat) : [];
+  var sel = App.ui.sgSel, tgts = [];
+  if (sel != null) legal.forEach(function (m) { if (m.type === 'move' && m.from === sel) tgts.push(m.to); });
+  if (App.ui.sgDrop) { legal.forEach(function (m) { if (m.type === 'drop' && m.t === App.ui.sgDrop && tgts.indexOf(m.to) < 0) tgts.push(m.to); }); }
+  h += '<div class="sg-board sg-n' + s.size + '" style="grid-template-columns:repeat(' + s.size + ',1fr)">';
+  for (var i = 0; i < s.size * s.size; i++) {
+    var code = s.board[i], r = Math.floor(i / s.size), c = i % s.size;
+    var cls = 'sg-cell';
+    if (code) cls += ' has sg-s' + code[0];
+    if (s.lastMove && s.lastMove.to === i) cls += ' last';
+    if (tgts.indexOf(i) >= 0) cls += ' target';
+    if (sel === i) cls += ' sel';
+    var clickable = myTurn && ((code && +code[0] === seat) || tgts.indexOf(i) >= 0);
+    h += '<button class="' + cls + '" data-act="sgCell" data-i="' + i + '"' + (clickable ? '' : ' disabled') + '>' +
+      (code ? '<span class="sg-pc">' + sgPieceChar(code) + '</span>' : '') + (code && code.length > 2 ? '<i class="sg-pro"></i>' : '') + '</button>';
+  }
+  h += '</div>';
+  if (s.over) {
+    h += '<div class="result-box"><h3>' + (s.winner === -1 ? '🤝 무승부' : '🏆 ' + esc(s.names[s.winner]) + ' (' + (s.winner === 0 ? '선수' : '후수') + ') 승리!') + '</h3><div class="rs-msg">' + esc(s.reason) + '</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+  } else if (myTurn) {
+    h += '<p class="felt-note center mt6">' + (App.ui.sgDrop ? '초록 칸을 눌러 손패의 기물을 드롭하세요. (2보 금지: 같은 줄에 보가 있으면 불가)' : sel != null ? '초록 칸 중 이동할 곳을 고르세요. 상대 진영(끝줄)에 들어가면 자동 승격!' : '내 기물을 고르거나, 손패 기물을 눌러 드롭하세요.') + '</p>';
+    h += '<div class="row center mt6"><button class="btn sm" data-act="sgResign">🏳 기권</button></div>';
+  } else {
+    h += '<p class="felt-note center mt6">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+  }
+  h += '<div class="panel"><div class="panel-head"><h3>기보</h3><span class="sub">' + s.moveNo + '수</span></div><div class="ch-moves">' +
+    (s.history.length ? s.history.slice(-20).map(function (mv) { return '<span class="ch-mv">' + esc(mv) + '</span>'; }).join(' ') : '<span class="small-note">아직 이동 없음</span>') + '</div></div>';
+  return h;
+}
+
+function skStackHtml(st, mine) {
+  if (!st.length) return '<span class="small-note">비어 있음</span>';
+  var out = '';
+  for (var i = st.length - 1; i >= 0; i--) {
+    var t = st[i];
+    var cls = 'sk-tile' + (t === 's' ? ' skull' : t === 'f' ? ' flower' : ' hidden');
+    var lbl = t === 's' ? '💀' : t === 'f' ? '🌹' : '🂠';
+    out += '<span class="' + cls + '">' + (mine || t === '?' ? lbl : lbl) + '</span>';
+  }
+  return out;
+}
+function viewSkull(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var h = '', i;
+  var totalTiles = 0;
+  for (i = 0; i < s.n; i++) totalTiles += s.stacks[i].length;
+  var phaseTxt = s.over ? '게임 종료' : s.phase === 'place' ? ('깔기 ' + s.placeRound + '/' + s.maxPlaceRounds + '차') : s.phase === 'bid' ? '입찰' : '뒤집기';
+  h += '<div class="turn-bar"><span class="grow">💀 스컬' + (s.gameMode === 'speed' ? ' ⚡ 1승' : ' 👑 2승') + ' · 라운드 ' + s.round + ' · ' + phaseTxt + '</span><span class="sub">목표 ' + s.targetWins + '승 · 테이블 타일 ' + totalTiles + '장</span></div>';
+  h += '<div class="player-pills">';
+  for (i = 0; i < s.n; i++) {
+    h += '<span class="ppill' + (i === s.turn ? ' on' : '') + (s.eliminated[i] ? ' out' : '') + '">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + (room.seatBots[i] ? ' 🤖' : '') +
+      ' · 🏆' + s.wins[i] + (s.eliminated[i] ? ' ☠ 탈락' : '') + (s.bidBy === i && s.phase !== 'place' ? ' · 🗣️ ' + s.bid + '개' : '') + '</span>';
+  }
+  h += '</div>';
+  if (s.lastRound) {
+    var lr = s.lastRound;
+    h += '<div class="banner ' + (lr.success ? 'dark' : 'ruby') + '">' + (lr.success ? '🏆 라운드 ' + lr.round + ' — ' + esc(s.names[lr.by]) + ' 님이 ' + lr.amount + '개 선언 성공!' : '💀 라운드 ' + lr.round + ' — ' + esc(s.names[lr.by]) + ' 님 실패! ' + (lr.removed ? (lr.removed.tile === 's' ? '해골' : '꽃') + ' 1장 무작위 폐기' : '')) + '</div>';
+    if (lr.flips && lr.flips.length) {
+      h += '<div class="sk-flips"><span class="small-note">뒤집은 순서:</span> ' + lr.flips.map(function (f) { return '<span class="sk-tile ' + (f.tile === 's' ? 'skull' : 'flower') + '">' + (f.tile === 's' ? '💀' : '🌹') + '</span><sub>' + esc(s.names[f.seat]) + '</sub>'; }).join(' ') + '</div>';
+    }
+  }
+  if (s.over) {
+    h += '<div class="result-box"><h3>' + (s.winner >= 0 ? '🏆 ' + esc(s.names[s.winner]) + ' 우승!' : '🤝 무승부') + '</h3><div class="rs-msg">' + esc(s.reason) + '</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>' : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+  } else if (s.phase === 'place') {
+    h += '<div class="panel"><div class="panel-head"><h3>🂠 깔기 ' + s.placeRound + '/' + s.maxPlaceRounds + '차</h3><span class="sub">' + esc(s.names[s.turn]) + (s.turn === seat ? ' (나)' : '') + ' 차례</span></div>' +
+      '<p class="small-note">각자 자기 앞 스택에 한 장씩 뒤집어 놓습니다. 꽃 3장 + 해골 1장 — 두 번째 차례까지 깔고 나면 입찰이 시작돼요.</p>';
+    if (s.turn === seat) {
+      var mh = s.hands[seat];
+      h += '<div class="row center mt10">' +
+        '<button class="btn amber" data-act="skPlace" data-t="f"' + (mh.f > 0 ? '' : ' disabled') + '>🌹 꽃 깔기 (' + mh.f + '장)</button>' +
+        '<button class="btn" data-act="skPlace" data-t="s"' + (mh.s > 0 ? '' : ' disabled') + '>💀 해골 깔기 (' + mh.s + '장)</button></div>';
+    } else h += '<p class="felt-note center mt6">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 깔는 중…' : ' 님이 깔기를 기다리는 중…') + '</p>';
+    h += '</div>';
+  } else if (s.phase === 'bid') {
+    h += '<div class="panel"><div class="panel-head"><h3>🗣️ 입찰</h3><span class="sub">' + (s.bid > 0 ? esc(s.names[s.bidBy]) + ' 님이 ' + s.bid + '개 선언' : '아직 선언 없음') + '</span></div>' +
+      '<p class="small-note">자기 스택은 내가 어떤 타일을 깔았는지 보여요. 이번에 꽃을 ' + (s.bid + 1) + '개 이상 꽃을 수 있다고 생각되면 숫자를 올리고, 아니면 패스! (손패가 남았으면 한 장 더 깔아도 돼요)</p>';
+    if (s.turn === seat) {
+      var bh = s.hands[seat], handN = bh.f + bh.s;
+      h += '<div class="row wrap center mt10">';
+      for (var amt = s.bid + 1; amt <= totalTiles; amt++) {
+        h += '<button class="btn sm' + (amt === s.bid + 1 ? ' amber' : '') + '" data-act="skBid" data-v="' + amt + '">' + amt + '개 선언</button>';
+      }
+      h += '</div><div class="row center mt10">';
+      if (s.bid > 0) h += '<button class="btn" data-act="skPass">🙅 패스</button>';
+      if (handN > 0) h += '<button class="btn" data-act="skPlace" data-t="f"' + (bh.f > 0 ? '' : ' disabled') + '>🌹 한 장 더 깔기 (' + bh.f + ')</button><button class="btn" data-act="skPlace" data-t="s"' + (bh.s > 0 ? '' : ' disabled') + '>💀 해골 더 깔기 (' + bh.s + ')</button>';
+      h += '</div>';
+    } else h += '<p class="felt-note center mt6">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 입찰 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+    h += '</div>';
+  } else if (s.phase === 'reveal' && s.reveal) {
+    var rv = s.reveal;
+    h += '<div class="panel"><div class="panel-head"><h3>🔍 뒤집기 — ' + esc(s.names[rv.by]) + ' 님의 ' + rv.amount + '개 선언</h3><span class="sub">꽃 ' + rv.count + '/' + rv.amount + '</span></div>';
+    h += '<p class="small-note">본인 스택부터 위에서 차례로 뒤집습니다. 해골이 나오면 즉시 실패! 본인 스택이 모두 꽃이면 상대 스택을 하나씩 골라 뒤집어요.</p>';
+    var ownDone = rv.pos[rv.by] >= s.stacks[rv.by].length;
+    if (rv.by === seat && ownDone && !rv.failed) {
+      h += '<div class="row wrap center mt10">';
+      for (i = 0; i < s.n; i++) {
+        if (i === seat) continue;
+        var left = s.stacks[i].length - rv.pos[i];
+        h += '<button class="btn amber" data-act="skFlip" data-t="' + i + '"' + (left > 0 ? '' : ' disabled') + '>' + esc(s.names[i]) + ' 스택 뒤집기 (' + left + '장)</button>';
+      }
+      h += '</div>';
+    } else if (rv.by !== seat) h += '<p class="felt-note center mt6">' + esc(s.names[rv.by]) + ' 님이 뒤집는 중…</p>';
+    h += '</div>';
+  }
+  h += '<div class="panel"><div class="panel-head"><h3>🂠 테이블 스택</h3><span class="sub">내 스택만 앞면이 보여요</span></div>';
+  for (i = 0; i < s.n; i++) {
+    var stk = s.stacks[i] || [];
+    h += '<div class="sk-row' + (i === seat ? ' me' : '') + (s.eliminated[i] ? ' out' : '') + '"><span class="sk-name">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + (room.seatBots[i] ? ' 🤖' : '') + '</span>' +
+      '<span class="sk-stack">' + skStackHtml(stk, i === seat) + '</span>' +
+      '<span class="sub">손패 ' + (i === seat ? (s.hands[i].f + '🌹 ' + s.hands[i].s + '💀') : ('타일 ' + s.hands[i].total + '장')) + '</span></div>';
+  }
+  h += '</div>';
+  if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+function viewNoThanks(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var NT = BH.NoThanks;
+  var h = '', i;
+  var myTurn = !s.over && s.turn === seat;
+  var stTxt = s.over ? '게임 종료' : myTurn ? '👉 내 차례' : esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례');
+  h += '<div class="turn-bar"><span class="grow">🎫 노 땡스!' + (s.gameMode === 'speed' ? ' ⚡' : ' 👑') + ' · ' + stTxt + '</span><span class="sub">카드 ' + s.round + '/' + s.cardCount + ' · 남은 덱 ' + Math.max(0, s.deck.length - s.deckIdx) + '장</span></div>';
+  h += '<div class="player-pills">';
+  for (i = 0; i < s.n; i++) {
+    var rs = NT.runScore(s.cards[i]);
+    h += '<span class="ppill' + (i === s.turn ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + (room.seatBots[i] ? ' 🤖' : '') +
+      ' · 카드 ' + s.cards[i].length + ' · 칩 ' + s.chips[i] + ' · 점수 ' + (rs - s.chips[i]) + '</span>';
+  }
+  h += '</div>';
+  if (s.over && s.result) {
+    h += '<div class="result-box"><h3>🏆 ' + esc(s.result.winners.map(function (w) { return s.names[w]; }).join(', ')) + ' 우승!</h3><div class="rs-msg">' + esc(s.result.reason) + '</div></div>';
+    h += '<div class="panel"><div class="panel-head"><h3>최종 점수 (낮을수록 좋아요)</h3></div>';
+    for (i = 0; i < s.n; i++) {
+      var arr = s.cards[i].slice().sort(function (a, b) { return a - b; });
+      var runs = [];
+      for (var k = 0; k < arr.length; k++) if (k === 0 || arr[k] !== arr[k - 1] + 1) runs.push(arr[k]);
+      h += '<div class="tt-row"><b>' + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + '</b><span>' + s.scores[i] + '점</span><span class="sub">카드합 ' + s.result.runs[i] + ' (' + runs.join('+') + ') − 칩 ' + s.chips[i] + ' · 카드 ' + arr.join(', ') + '</span></div>';
+    }
+    h += '</div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+  h += '<div class="panel nt-cardbox"><div class="panel-head"><h3>🎫 공개 카드</h3><span class="sub">' + esc(s.names[s.turn]) + ' 님 차례</span></div>' +
+    '<div class="nt-card"><div class="nt-num">' + s.currentCard + '</div><div class="nt-chips">🪙 위에 쌓인 칩 <b>' + s.chipsOnCard + '</b>개</div></div>' +
+    '<p class="small-note">받으면 이 카드와 쌓인 칩을 모두 가져요. 거절하면 칩 1개를 올리고 다음 사람에게 넘겨요. 칩이 0개면 무조건 받아야 해요.</p>';
+  if (myTurn) {
+    h += '<div class="row center mt10">' +
+      '<button class="btn amber big" data-act="ntTake">🙌 받기 (카드 ' + s.currentCard + ' + 칩 ' + s.chipsOnCard + ')</button>' +
+      '<button class="btn big" data-act="ntPay"' + (s.chips[seat] > 0 ? '' : ' disabled') + '>💸 거절 (칩 1개 올리기 · 남은 칩 ' + s.chips[seat] + ')</button></div>';
+  } else {
+    h += '<p class="felt-note center mt6">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 고민 중…' : ' 님을 기다리는 중…') + '</p>';
+  }
+  h += '</div>';
+  h += '<div class="panel"><div class="panel-head"><h3>🃏 내 카드</h3><span class="sub">연속 숫자 묶음은 가장 작은 숫자만 점수 · 칩은 마이너스</span></div>';
+  for (i = 0; i < s.n; i++) {
+    var mine = s.cards[i].slice().sort(function (a, b) { return a - b; });
+    h += '<div class="nt-row' + (i === seat ? ' me' : '') + '"><span class="nt-name">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + '</span>' +
+      (i === seat ? '<span class="nt-cards">' + (mine.length ? mine.map(function (v) { return '<span class="nt-chip">' + v + '</span>'; }).join('') : '<span class="small-note">없음</span>') + '</span>' : '<span class="sub">카드 ' + mine.length + '장</span>') +
+      '<span class="sub">칩 ' + s.chips[i] + ' · 현재 ' + (NT.runScore(s.cards[i]) - s.chips[i]) + '점</span></div>';
+  }
+  h += '</div>';
+  if (s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-6).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
 function onClick(e) {
   var el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
@@ -3470,7 +3850,8 @@ function onClick(e) {
     if (k === 'liarCount' || k === 'timerSec' || k === 'spyCount' || k === 'goal' || k === 'maxRounds') patch[k] = +v;
     else if (k === 'stacking' || k === 'joker') patch[k] = v === '1';
     else if (k === 'gameMode') patch[k] = v;
-    else if (k === 'spice' || k === 'mini') patch[k] = v;
+    else if (k === 'spice' || k === 'mini' || k === 'cat') patch[k] = v;
+    else if (k === 'boardSize') patch[k] = +v;
     else patch.topic = v;
     lobbyMut(function (rm) { return BH_ROOM.updateSetup(rm, me.id, patch); });
     return;
@@ -3993,6 +4374,7 @@ function onClick(e) {
     act({ type: 'choose', value: apv }); return;
   }
   if (actName === 'apNext') { act({ type: 'next' }); return; }
+  if (actName === 'apCat') { act({ type: 'cat', cat: el.getAttribute('data-v') }); return; }
 
   /* ---- 24. 비밀 의회 ---- */
   if (actName === 'dcNominate') { act({ type: 'nominate', target: +el.getAttribute('data-t') }); return; }
@@ -4052,6 +4434,56 @@ function onClick(e) {
 
   /* ---- 27. 숫자 77 ---- */
   if (actName === 'rbPlay') { act({ type: 'play', card: +el.getAttribute('data-c') }); return; }
+
+  /* ---- 28. 장기 ---- */
+  if (actName === 'jgCell') {
+    var ji = +el.getAttribute('data-i'), jst = room.state;
+    if (!jst || jst.over || jst.turn !== seat) return;
+    var jpc = jst.board[ji];
+    if (jpc && jpc.s === seat) { App.ui.jgSel = (App.ui.jgSel === ji) ? null : ji; sfx('tap'); render(); return; }
+    if (App.ui.jgSel == null) return;
+    var jmoves = BH.Janggi.legalMoves(jst, seat);
+    var jok = jmoves.some(function (m) { return m.from === App.ui.jgSel && m.to === ji; });
+    if (!jok) return;
+    var jf0 = App.ui.jgSel; App.ui.jgSel = null;
+    act({ type: 'move', from: jf0, to: ji });
+    return;
+  }
+  if (actName === 'jgResign') { act({ type: 'resign' }); return; }
+
+  /* ---- 29. 바둑 ---- */
+  if (actName === 'bdPoint') { act({ type: 'place', idx: +el.getAttribute('data-i') }); return; }
+  if (actName === 'bdPass') { act({ type: 'pass' }); return; }
+  if (actName === 'bdResign') { act({ type: 'resign' }); return; }
+
+  /* ---- 30. 쇼기 ---- */
+  if (actName === 'sgCell') {
+    var si = +el.getAttribute('data-i'), sst = room.state;
+    if (!sst || sst.over || sst.turn !== seat) return;
+    if (App.ui.sgDrop) {
+      var sdt = App.ui.sgDrop; App.ui.sgDrop = null;
+      act({ type: 'drop', t: sdt, to: si });
+      return;
+    }
+    var spc = sst.board[si];
+    if (spc && +spc[0] === seat) { App.ui.sgSel = (App.ui.sgSel === si) ? null : si; sfx('tap'); render(); return; }
+    if (App.ui.sgSel == null) return;
+    var sf0 = App.ui.sgSel; App.ui.sgSel = null;
+    act({ type: 'move', from: sf0, to: si });
+    return;
+  }
+  if (actName === 'sgHandPick') { var sht = el.getAttribute('data-t'); App.ui.sgDrop = (App.ui.sgDrop === sht) ? null : sht; App.ui.sgSel = null; sfx('tap'); render(); return; }
+  if (actName === 'sgResign') { act({ type: 'resign' }); return; }
+
+  /* ---- 31. 스컬 ---- */
+  if (actName === 'skPlace') { act({ type: 'place', tile: el.getAttribute('data-t') }); return; }
+  if (actName === 'skBid') { act({ type: 'bid', amount: +el.getAttribute('data-v') }); return; }
+  if (actName === 'skPass') { act({ type: 'pass' }); return; }
+  if (actName === 'skFlip') { act({ type: 'flip', target: +el.getAttribute('data-t') }); return; }
+
+  /* ---- 32. 노 땡스! ---- */
+  if (actName === 'ntTake') { act({ type: 'take' }); return; }
+  if (actName === 'ntPay') { act({ type: 'pay' }); return; }
 }
 
 var composing = false;

@@ -1587,3 +1587,70 @@ button.mc-card { cursor: pointer; }
 .rb-card .rb-lbl { font-size: 20px; }
 .rb-card .rb-after { font-size: 12px; opacity: .75; }
 .rb-card.bust { color: #B91C1C; background: #FEE2E2; }
+/* --- 5차A: 장기 --- */
+.jg-score { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; padding: 4px 8px; }
+.jg-sc0 { color: #1D4ED8; } .jg-sc1 { color: #B91C1C; }
+.jg-board { display: grid; grid-template-columns: repeat(9, 1fr); gap: 1px; background: #8a6a46; border: 3px solid #6b4f2f; border-radius: 8px; padding: 2px; max-width: 420px; margin: 6px auto; }
+.jg-cell { aspect-ratio: 1 / 1.05; border: 0; background: #f0e6cf; color: #1d1a16; font-family: Jua, sans-serif; font-weight: 900; font-size: clamp(11px, 3.2vw, 18px); padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 2px; }
+.jg-cell.palace { background: #e6d5b0; }
+.jg-cell.has.jg-s0 { color: #fff; background: #2E6BC4; }
+.jg-cell.has.jg-s1 { color: #fff; background: #C0392B; }
+.jg-cell.last { box-shadow: inset 0 0 0 3px #f2b544; }
+.jg-cell.sel { box-shadow: inset 0 0 0 3px #22c55e; }
+.jg-cell.target { box-shadow: inset 0 0 0 3px #16a34a; background-image: radial-gradient(circle, rgba(34,197,94,.55) 0 32%, transparent 34%); }
+.jg-cell.check { box-shadow: inset 0 0 0 3px #facc15; }
+.jg-cell[data-act]:not(:disabled) { cursor: pointer; }
+/* --- 5차A: 바둑 --- */
+.bd-info { display: flex; gap: 10px; justify-content: center; font-size: 12px; font-weight: 700; flex-wrap: wrap; padding: 4px; }
+.bd-board { display: grid; gap: 0; background: #d9a441; border: 3px solid #8a6a2f; border-radius: 6px; padding: 3px; max-width: 420px; margin: 6px auto; }
+.bd-cell { aspect-ratio: 1 / 1; border: 0; padding: 0; margin: 0; background: transparent; position: relative; border-right: 1px solid rgba(60,40,10,.5); border-bottom: 1px solid rgba(60,40,10,.5); cursor: default; }
+.bd-cell.b::before, .bd-cell.w::before { content: ''; position: absolute; left: 50%; top: 50%; width: 84%; height: 84%; transform: translate(-50%, -50%); border-radius: 50%; background: #1d1a16; }
+.bd-cell.w::before { background: #f8f4ea; box-shadow: inset 0 0 0 1px #8a6a2f; }
+.bd-cell.last::after { content: ''; position: absolute; left: 50%; top: 50%; width: 26%; height: 26%; transform: translate(-50%, -50%); border-radius: 50%; background: #ef4444; z-index: 2; }
+.bd-cell[data-act]:not(:disabled) { cursor: pointer; }
+.bd-cell[data-act]:not(:disabled):hover::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(29,26,22,.25); }
+.bd-n19 .bd-cell { border-right-width: 1px; border-bottom-width: 1px; }
+/* --- 5차A: 쇼기 --- */
+.sg-hands { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 4px 6px; font-size: 13px; }
+.sg-board { display: grid; gap: 1px; background: #b98a3e; border: 3px solid #7a5a24; border-radius: 6px; padding: 2px; max-width: 420px; margin: 6px auto; }
+.sg-cell { aspect-ratio: 1 / 1.08; border: 0; background: #f5e6bf; color: #1d1a16; font-family: Jua, sans-serif; font-weight: 900; font-size: clamp(14px, 4.2vw, 24px); padding: 0; position: relative; cursor: default; }
+.sg-cell.sg-s0 { color: #1d1a16; background: #f5e6bf; }
+.sg-cell.sg-s1 { color: #7a1f1f; background: #f5e6bf; }
+.sg-cell.has { cursor: pointer; }
+.sg-cell.has.sg-s0 { box-shadow: inset 0 -3px 0 #2E6BC4; }
+.sg-cell.has.sg-s1 { box-shadow: inset 0 3px 0 #C0392B; }
+.sg-cell .sg-pro { position: absolute; top: 3px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #c026d3; }
+.sg-cell.last { background: #fde68a; }
+.sg-cell.sel { box-shadow: inset 0 0 0 3px #22c55e; }
+.sg-cell.target { box-shadow: inset 0 0 0 3px #16a34a; background-image: radial-gradient(circle, rgba(34,197,94,.5) 0 34%, transparent 36%); }
+.sg-cell[data-act]:not(:disabled) { cursor: pointer; }
+/* --- 5차A: 스컬 --- */
+.sk-flips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; font-size: 12px; }
+.sk-tile { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 26px; padding: 0 3px; border-radius: 5px; font-size: 15px; background: #f1e3c6; border: 1px solid #b9a07a; }
+.sk-tile.hidden { background: #4b3b2a; color: #f1e3c6; border-color: #2f251a; }
+.sk-tile.skull { background: #fde2e1; border-color: #dc2626; }
+.sk-tile.flower { background: #dcfce7; border-color: #16a34a; }
+.sk-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 4px; border-bottom: 1px dashed rgba(0,0,0,.1); }
+.sk-row.me { background: rgba(46,158,107,.08); border-radius: 6px; }
+.sk-row.out { opacity: .5; }
+.sk-name { min-width: 110px; font-weight: 800; font-size: 13px; }
+.sk-stack { display: flex; gap: 3px; flex-wrap: wrap; }
+.ppill.out { opacity: .5; text-decoration: line-through; }
+/* --- 5차A: 노 땡스! --- */
+.nt-cardbox { text-align: center; }
+.nt-card { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 26px; border-radius: 14px; background: linear-gradient(160deg, #fff7e6, #fde68a); border: 3px solid #d97706; box-shadow: 0 3px 8px rgba(0,0,0,.15); margin: 6px 0; }
+.nt-num { font-family: Jua, sans-serif; font-size: 46px; font-weight: 900; line-height: 1; color: #92400e; }
+.nt-chips { font-size: 13px; font-weight: 800; color: #78350f; }
+.nt-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 4px; border-bottom: 1px dashed rgba(0,0,0,.1); font-size: 13px; }
+.nt-row.me { background: rgba(46,158,107,.08); border-radius: 6px; }
+.nt-name { min-width: 96px; font-weight: 800; }
+.nt-cards { display: flex; gap: 3px; flex-wrap: wrap; }
+.nt-chip { display: inline-block; min-width: 24px; text-align: center; padding: 2px 4px; border-radius: 6px; background: #fef3c7; border: 1px solid #d97706; font-weight: 800; font-size: 12px; }
+/* --- 5차A: 어른들의 진실 질문 v2 --- */
+.ap-catpanel { padding-bottom: 6px; }
+.ap-catpanel .chip.sm { font-size: 12px; }
+.ap-cat.on { background: #f2b544; color: #1d1a16; font-weight: 800; }
+.ap-taboo-topic { font-family: Jua, sans-serif; font-size: 30px; text-align: center; color: #1B4332; padding: 6px 0; }
+.ap-banned { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 4px 0; font-size: 13px; font-weight: 800; }
+.ap-ban { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+.ap-hint { font-family: Jua, sans-serif; font-size: 40px; letter-spacing: 6px; text-align: center; color: #1D4ED8; padding: 6px 0; }
