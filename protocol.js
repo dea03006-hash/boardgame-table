@@ -88,34 +88,48 @@
   function isHost(room, playerId) { return !!room && room.hostId === playerId; }
 
   /* ---------------- defaults ---------------- */
+  /* 게임별 기본 모드 — BH_MODES(modes.js)가 있으면 그 값을, 없으면 동일 표를 사용 */
+  var MODE_DEFAULTS = {
+    gomoku: 'speed', othello: 'speed', yacht: 'speed', gems: 'speed',
+    liar: 'speed', werewolf: 'speed', citadel: 'speed', spyfall: 'speed',
+    uno: 'speed', worldtrip: 'speed',
+    liarbar: 'classic', court: 'classic', letter: 'classic', sixline: 'classic',
+    muffin: 'classic', roach: 'classic', casino: 'classic', code: 'classic',
+    chess: 'classic', tilemeld: 'classic', sheriff: 'classic'
+  };
+  function defaultModeFor(gameKey) {
+    if (root.BH_MODES && root.BH_MODES.defaultMode) return root.BH_MODES.defaultMode(gameKey);
+    return MODE_DEFAULTS[gameKey] || 'speed';
+  }
   function defaultSetup(gameKey, n) {
     var B = E();
+    var gm = defaultModeFor(gameKey);
     if (gameKey === 'liar') {
-      return { liarCount: B.Liar.liarCountFor(Math.max(3, n)), foolMode: false, topic: 'random', timerSec: 180 };
+      return { liarCount: B.Liar.liarCountFor(Math.max(3, n)), foolMode: false, topic: 'random', timerSec: 180, gameMode: gm };
     }
     if (gameKey === 'werewolf') {
-      return { counts: B.Werewolf.recommendRoles(Math.max(3, Math.min(10, n))), timerSec: 300 };
+      return { counts: B.Werewolf.recommendRoles(Math.max(3, Math.min(10, n))), timerSec: 300, gameMode: gm };
     }
     if (gameKey === 'citadel') {
       var fill = n < 4;
-      return { fillBots: fill, extension: false, target: B.Citadel.defaultTarget(n, { fillBots: fill }) };
+      return { fillBots: fill, extension: false, target: B.Citadel.defaultTarget(n, { fillBots: fill }), gameMode: gm };
     }
     if (gameKey === 'spyfall') {
-      return { spyCount: 1, timerSec: 300 };
+      return { spyCount: 1, timerSec: 300, gameMode: gm };
     }
     if (gameKey === 'letter') {
-      return { goal: 3 };
+      return { goal: 3, gameMode: gm };
     }
     if (gameKey === 'uno') {
-      return { stacking: true };
+      return { stacking: true, gameMode: gm };
     }
     if (gameKey === 'code') {
-      return { joker: false };
+      return { joker: false, gameMode: gm };
     }
     if (gameKey === 'worldtrip') {
-      return { maxRounds: 15 };
+      return { maxRounds: 15, gameMode: gm };
     }
-    return {};
+    return { gameMode: gm };
   }
   // keep auto-sized setup fields in step with the roster while in the lobby
   function syncSetup(room) {
@@ -290,6 +304,31 @@
     if (!room.gameKey) return fail('게임을 먼저 골라 주세요.');
     var B = E(), out = clone(room), st = out.setup || {}, key = out.gameKey;
     patch = patch || {};
+    /* ⚡ 스피드전 / 👑 클래식 모드 전환 (+ 모드에 맞는 세팅 기본값 동기화) */
+    if (patch.gameMode != null) {
+      if (patch.gameMode !== 'speed' && patch.gameMode !== 'classic') return fail('모드는 speed 또는 classic 이에요.');
+      st.gameMode = patch.gameMode;
+      var gm = st.gameMode, pn = out.players.length;
+      if (key === 'werewolf') {
+        if (patch.counts == null) {
+          st.counts = gm === 'classic' && B.Werewolf.classicRoles
+            ? B.Werewolf.classicRoles(Math.max(3, Math.min(10, pn)))
+            : B.Werewolf.recommendRoles(Math.max(3, Math.min(10, pn)));
+        }
+      } else if (key === 'spyfall') {
+        if (patch.timerSec == null) st.timerSec = gm === 'classic' ? 480 : 300;
+        if (patch.spyCount == null) st.spyCount = (gm === 'classic' && pn >= 7) ? 2 : 1;
+      } else if (key === 'citadel') {
+        if (patch.target == null) st.target = gm === 'classic' ? 8 : B.Citadel.defaultTarget(pn, { fillBots: st.fillBots });
+        if (patch.extension == null) st.extension = gm === 'classic';
+      } else if (key === 'liar') {
+        if (patch.timerSec == null) st.timerSec = gm === 'classic' ? 300 : 180;
+      } else if (key === 'letter') {
+        if (patch.goal == null) st.goal = gm === 'classic' ? 3 : 2;
+      } else if (key === 'uno') {
+        if (patch.stacking == null) st.stacking = gm !== 'classic';
+      }
+    }
     if (key === 'liar') {
       if (patch.liarCount != null) {
         var lc = Number(patch.liarCount);
@@ -384,54 +423,56 @@
     var names = ps.map(function (p, i) { return cleanName(p.name) || ('플레이어' + (i + 1)); });
     var bots = ps.map(function (p) { return !!p.bot; });
     var st = null, r = rng || Math.random, setup = room.setup || {};
+    var gameMode = (setup.gameMode === 'speed' || setup.gameMode === 'classic') ? setup.gameMode : defaultModeFor(key);
     try {
-      if (key === 'gomoku') st = B.Gomoku.createState({ players: ps.length });
-      else if (key === 'othello') st = B.Othello.createState({ players: ps.length });
-      else if (key === 'yacht') st = B.Yacht.createState({ players: ps.length, names: names });
-      else if (key === 'gems') st = B.Gems.createState({ players: ps.length, names: names, bots: bots.slice(), rng: r });
+      if (key === 'gomoku') st = B.Gomoku.createState({ players: ps.length, gameMode: gameMode });
+      else if (key === 'othello') st = B.Othello.createState({ players: ps.length, gameMode: gameMode });
+      else if (key === 'yacht') st = B.Yacht.createState({ players: ps.length, names: names, gameMode: gameMode });
+      else if (key === 'gems') st = B.Gems.createState({ players: ps.length, names: names, bots: bots.slice(), rng: r, gameMode: gameMode });
       else if (key === 'liar') {
         st = B.Liar.createState({
           players: ps.length, names: names, liarCount: setup.liarCount,
-          foolMode: !!setup.foolMode, topic: setup.topic || 'random', timerSec: setup.timerSec || 180
+          foolMode: !!setup.foolMode, topic: setup.topic || 'random',
+          timerSec: setup.timerSec || (gameMode === 'classic' ? 300 : 180), gameMode: gameMode
         }, r);
       } else if (key === 'werewolf') {
-        var counts = setup.counts ? clone(setup.counts) : B.Werewolf.recommendRoles(ps.length);
+        var counts = setup.counts ? clone(setup.counts) : (gameMode === 'classic' && B.Werewolf.classicRoles ? B.Werewolf.classicRoles(ps.length) : B.Werewolf.recommendRoles(ps.length));
         var verr = B.Werewolf.validateCounts(ps.length, counts);
         if (verr) return fail('역할 구성이 인원과 맞지 않아요 — ' + verr);
-        st = B.Werewolf.createState({ players: ps.length, names: names, counts: counts, timerSec: setup.timerSec || 300 }, r);
+        st = B.Werewolf.createState({ players: ps.length, names: names, counts: counts, timerSec: setup.timerSec || 300, gameMode: gameMode }, r);
       } else if (key === 'citadel') {
         st = B.Citadel.createState({
           players: ps.length, names: names, fillBots: setup.fillBots !== false,
-          extension: !!setup.extension, target: setup.target || 7
+          extension: gameMode === 'classic' ? true : !!setup.extension, target: setup.target || (gameMode === 'classic' ? 8 : 7), gameMode: gameMode
         }, r);
       } else if (key === 'spyfall') {
-        st = B.Spyfall.createState({ players: ps.length, names: names, spyCount: setup.spyCount || 1, timerSec: setup.timerSec || 300 }, r);
+        st = B.Spyfall.createState({ players: ps.length, names: names, spyCount: setup.spyCount || 1, timerSec: setup.timerSec || (gameMode === 'classic' ? 480 : 300), gameMode: gameMode }, r);
       } else if (key === 'liarbar') {
-        st = B.LiarBar.createState({ players: ps.length, names: names }, r);
+        st = B.LiarBar.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       } else if (key === 'court') {
-        st = B.Court.createState({ players: ps.length, names: names }, r);
+        st = B.Court.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       } else if (key === 'letter') {
-        st = B.Letter.createState({ players: ps.length, names: names, goal: setup.goal || 3 }, r);
+        st = B.Letter.createState({ players: ps.length, names: names, goal: setup.goal || (gameMode === 'classic' ? 3 : 2), gameMode: gameMode }, r);
       } else if (key === 'sixline') {
-        st = B.Sixline.createState({ players: ps.length, names: names }, r);
+        st = B.Sixline.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       } else if (key === 'muffin') {
-        st = B.Muffin.createState({ players: ps.length, names: names }, r);
+        st = B.Muffin.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       } else if (key === 'roach') {
-        st = B.Roach.createState({ players: ps.length, names: names }, r);
+        st = B.Roach.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       } else if (key === 'uno') {
-        st = B.Uno.createState({ players: ps.length, names: names, stacking: setup.stacking !== false }, r);
+        st = B.Uno.createState({ players: ps.length, names: names, stacking: gameMode === 'classic' ? false : setup.stacking !== false, gameMode: gameMode }, r);
       } else if (key === 'casino') {
-        st = B.Casino.createState({ players: ps.length, names: names }, r);
+        st = B.Casino.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       } else if (key === 'code') {
-        st = B.Code.createState({ players: ps.length, names: names, joker: !!setup.joker }, r);
+        st = B.Code.createState({ players: ps.length, names: names, joker: !!setup.joker, gameMode: gameMode }, r);
       } else if (key === 'chess') {
-        st = B.Chess.createState({ players: ps.length, names: names }, r);
+        st = B.Chess.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       } else if (key === 'worldtrip') {
-        st = B.WorldTrip.createState({ players: ps.length, names: names, maxRounds: setup.maxRounds || 15 }, r);
+        st = B.WorldTrip.createState({ players: ps.length, names: names, maxRounds: setup.maxRounds || 15, gameMode: gameMode }, r);
       } else if (key === 'tilemeld') {
-        st = B.TileMeld.createState({ players: ps.length, names: names }, r);
+        st = B.TileMeld.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       } else if (key === 'sheriff') {
-        st = B.Sheriff.createState({ players: ps.length, names: names }, r);
+        st = B.Sheriff.createState({ players: ps.length, names: names, gameMode: gameMode }, r);
       }
     } catch (e) {
       return fail('게임 세팅 중 오류: ' + e.message);
@@ -489,7 +530,8 @@
         if (state.over) return fail('이미 끝난 판이에요.');
         if (state.turn - 1 !== seat) return fail('내 차례가 아니에요.');
         var r = numInt(act.r), c = numInt(act.c);
-        if (!(r >= 0 && r < G.SIZE && c >= 0 && c < G.SIZE)) return fail('판 밖이에요.');
+        var gSize = state.size || G.SIZE;
+        if (!(r >= 0 && r < gSize && c >= 0 && c < gSize)) return fail('판 밖이에요.');
         ns = G.dispatch(state, { type: 'place', r: r, c: c });
         if (ns.moves.length === state.moves.length) return fail('이미 돌이 있거나 둘 수 없는 자리예요.');
       } else if (act.type === 'undo') {
@@ -777,7 +819,7 @@
           if (!(cta.target >= 0 && cta.target < state.n)) return fail('대상을 골라 주세요.');
         }
         if (act.type === 'assassinate' && state.players[seat].coins < 3) return fail('암살에는 코인 3이 필요해요.');
-        if (act.type === 'coup' && state.players[seat].coins < 7) return fail('쿠에는 코인 7이 필요해요.');
+        if (act.type === 'coup' && state.players[seat].coins < (state.coupCost || 7)) return fail('쿠에는 코인 ' + (state.coupCost || 7) + '이 필요해요.');
         ns = CT.dispatch(state, cta, rng || Math.random);
         if (JSON.stringify(ns) === JSON.stringify(state)) return fail('지금은 할 수 없는 행동이에요.');
       } else if (act.type === 'passResponse') {

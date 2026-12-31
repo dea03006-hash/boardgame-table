@@ -44,6 +44,7 @@
     var TOLL_MULT = [0.15, 0.4, 0.8, 1.5];
     var LEVEL_KR = ['빈 땅', '별장', '빌딩', '호텔'];
     var LEVEL_EMOJI = ['', '🏕️', '🏢', '🏨'];
+    var SIZE_SPEED = 28, SIZE_CLASSIC = 40, CLASSIC_MAX_ROUNDS = 120;
     var GROUPS = {
       K: { name: '한국', color: '#E07A5F' },
       A: { name: '아시아', color: '#3D82C4' },
@@ -89,17 +90,94 @@
       return o;
     });
 
+    /* =====================================================================
+       👑 클래식: 정통 40칸(11×11 외곽) 부루마불
+       - 코너 4곳: 출발(0) · 무인도(10) · 우주여행(20) · 사회복지기금(30)
+       - 도시 26곳 (8색 그룹: 3×6 + 4×2) · 관광지 2 · 이동수단 2(국제공항·크루즈) · 황금열쇠 6칸
+       - 황금열쇠 22종 · 별장→빌딩→호텔(최대 3단계) · 올림픽/랜드마크/인수 없음
+       - 무제한 파산 → 최후 1인 승리 (장기화 대비 안전 라운드 캡 120)
+       ===================================================================== */
+    var GROUPS_CLASSIC = {
+      A1: { name: '아시아 I', color: '#E07A5F' },
+      A2: { name: '아시아 II', color: '#E2B33C' },
+      E1: { name: '동아시아', color: '#3D82C4' },
+      S1: { name: '남아시아', color: '#2E9E9E' },
+      AF: { name: '중동·아프리카', color: '#4CAF7A' },
+      EU1: { name: '유럽 I', color: '#9B6BD3' },
+      EU2: { name: '유럽 II', color: '#C06BC0' },
+      AM: { name: '아메리카·오세아니아', color: '#E0609A' }
+    };
+    var TILE_SPEC_CLASSIC = [
+      ['start', '출발', '출발', '🚩'],                 // 0
+      ['city', '타이베이', '타이베', '🏙️', 'A1', 5],   // 1
+      ['city', '홍콩', '홍콩', '🌆', 'A1', 6],         // 2
+      ['city', '마카오', '마카오', '🎲', 'A1', 6],     // 3
+      ['gold', '황금열쇠', '황금', '🗝️'],               // 4
+      ['city', '상하이', '상하이', '🌃', 'A2', 8],     // 5
+      ['city', '베이징', '베이징', '🏯', 'A2', 9],     // 6
+      ['city', '서울', '서울', '🏰', 'A2', 10],        // 7
+      ['tour', '그랜드 캐니언', '캐니언', '🏜️', 10],   // 8 (관광 수입 10만)
+      ['city', '도쿄', '도쿄', '🗾', 'E1', 11],        // 9
+      ['island', '무인도', '무인도', '🏝️'],             // 10 (코너)
+      ['city', '오사카', '오사카', '🏯', 'E1', 12],    // 11
+      ['city', '교토', '교토', '⛩️', 'E1', 12],        // 12
+      ['gold', '황금열쇠', '황금', '🗝️'],               // 13
+      ['city', '싱가포르', '싱가폴', '🦁', 'S1', 13],  // 14
+      ['city', '방콕', '방콕', '🛕', 'S1', 14],        // 15
+      ['city', '뭄바이', '뭄바이', '🕉️', 'S1', 15],    // 16
+      ['transit', '국제공항', '공항', '✈️', 'airport'], // 17
+      ['city', '두바이', '두바이', '🏙️', 'AF', 16],    // 18
+      ['city', '카이로', '카이로', '🐫', 'AF', 17],    // 19
+      ['travel', '우주여행', '우주선', '🚀'],           // 20 (코너)
+      ['city', '케이프타운', '케이프', '🐧', 'AF', 18], // 21
+      ['gold', '황금열쇠', '황금', '🗝️'],               // 22
+      ['city', '로마', '로마', '🏛️', 'EU1', 19],       // 23
+      ['city', '파리', '파리', '🥐', 'EU1', 20],       // 24
+      ['city', '베를린', '베를린', '🚪', 'EU1', 21],   // 25
+      ['transit', '크루즈 여객선', '크루즈', '🚢', 'cruise'], // 26 (3칸 전진)
+      ['city', '런던', '런던', '🎡', 'EU2', 22],       // 27
+      ['city', '마드리드', '마드리', '💃', 'EU2', 23], // 28
+      ['city', '암스테르담', '암스텔', '🌷', 'EU2', 24], // 29
+      ['fund', '사회복지기금', '복지기금', '🎁'],       // 30 (코너: 기금 수령)
+      ['city', '모스크바', '모스크', '⛪', 'EU2', 25], // 31
+      ['gold', '황금열쇠', '황금', '🗝️'],               // 32
+      ['city', '뉴욕', '뉴욕', '🗽', 'AM', 26],        // 33
+      ['city', '시카고', '시카고', '🏢', 'AM', 26],    // 34
+      ['city', '리우', '리우', '🏖️', 'AM', 28],        // 35
+      ['gold', '황금열쇠', '황금', '🗝️'],               // 36
+      ['city', '시드니', '시드니', '🦘', 'AM', 30],    // 37
+      ['tour', '몰타 휴양지', '몰타', '🏖️', 0],        // 38 (휴식)
+      ['gold', '황금열쇠', '황금', '🗝️']                // 39
+    ];
+    var TILES_CLASSIC = TILE_SPEC_CLASSIC.map(function (t, i) {
+      var o = { i: i, type: t[0], name: t[1], short: t[2], emoji: t[3] };
+      if (t[0] === 'city') { o.g = t[4]; o.price = t[5]; }
+      if (t[0] === 'tour') o.amount = t[4];
+      if (t[0] === 'transit') o.kind = t[4];
+      return o;
+    });
+
+    function isClassic(s) { return !!(s && s.gameMode === 'classic'); }
+    function tilesOf(s) { return isClassic(s) ? TILES_CLASSIC : TILES; }
+    function sizeOf(s) {
+      if (s && s.boardSize) return s.boardSize;
+      return isClassic(s) ? SIZE_CLASSIC : SIZE_SPEED;
+    }
+    function jailIdxOf(s) { return isClassic(s) ? 10 : 7; }
+    function travelIdxOf(s) { return isClassic(s) ? 20 : 14; }
+    function groupsOf(s) { return isClassic(s) ? GROUPS_CLASSIC : GROUPS; }
+
     function aliveList(s) { var o = []; for (var i = 0; i < s.n; i++) if (!s.out[i]) o.push(i); return o; }
     function aliveCount(s) { return aliveList(s).length; }
-    function isCity(i) { return TILES[i].type === 'city'; }
+    function isCity(i, s) { var ts = s ? tilesOf(s) : TILES; return !!(ts[i] && ts[i].type === 'city'); }
     function investValue(s, i) {
-      var t = TILES[i]; if (t.type !== 'city') return 0;
+      var t = tilesOf(s)[i]; if (!t || t.type !== 'city') return 0;
       return t.price * (1 + (s.level[i] || 0)) + (s.landmark[i] ? t.price * 2 : 0);
     }
     function saleValue(s, i) { return Math.round(investValue(s, i) * 0.5); }
     function buyoutCost(i) { return Math.round(TILES[i].price * BUYOUT_MULT); }
     function tollOf(s, i) {
-      var t = TILES[i]; if (t.type !== 'city') return 0;
+      var t = tilesOf(s)[i]; if (!t || t.type !== 'city') return 0;
       var lvl = s.level[i] || 0;
       var toll = Math.max(1, Math.round(t.price * TOLL_MULT[lvl]));
       if (s.landmark[i]) toll *= 2;
@@ -108,8 +186,8 @@
       return toll;
     }
     function netWorth(s, seat) {
-      var w = s.money[seat] || 0;
-      for (var i = 0; i < 28; i++) if (s.owner[i] === seat) w += investValue(s, i);
+      var w = s.money[seat] || 0, sz = sizeOf(s);
+      for (var i = 0; i < sz; i++) if (s.owner[i] === seat) w += investValue(s, i);
       return w;
     }
 
@@ -117,20 +195,26 @@
       cfg = cfg || {};
       var plan = seatPlan(cfg, 4, 4);
       var n = plan.n;
+      var classic = cfg.gameMode === 'classic';
+      var sz = classic ? SIZE_CLASSIC : SIZE_SPEED;
       var mr = Number(cfg.maxRounds);
-      var maxRounds = [12, 15, 20].indexOf(mr) >= 0 ? mr : 15;
+      var maxRounds = classic ? CLASSIC_MAX_ROUNDS : ([12, 15, 20].indexOf(mr) >= 0 ? mr : 15);
       var st = {
         n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots,
+        gameMode: classic ? 'classic' : 'speed', boardSize: sz,
         maxRounds: maxRounds, round: 1, turnCount: 0,
         money: [], pos: [], jail: [], escCards: [], out: [],
         owner: [], level: [], landmark: [],
+        fund: 0,
         turn: 0, phase: 'roll', dice: null, doubles: 0, extraRoll: false, festivalSeat: -1,
         lastLanding: null, lastCard: null,
         over: false, result: null, log: [], notice: '', seq: 0
       };
       for (var i = 0; i < n; i++) { st.money.push(START_CASH); st.pos.push(0); st.jail.push(0); st.escCards.push(0); st.out.push(false); }
-      for (var t = 0; t < 28; t++) { st.owner.push(-1); st.level.push(0); st.landmark.push(false); }
-      st.log.push('🌍 세계일주 보드 시작 — ' + n + '명 · ' + maxRounds + '라운드 · 출발 자금 ' + START_CASH + '만원');
+      for (var t = 0; t < sz; t++) { st.owner.push(-1); st.level.push(0); st.landmark.push(false); }
+      st.log.push(classic
+        ? ('🌍 세계일주 보드 👑 클래식 — 정통 40칸 부루마불 · ' + n + '명 · 출발 자금 ' + START_CASH + '만원 · 월급 ' + SALARY + '만원 · 최후 1인 승리 (안전 캡 ' + CLASSIC_MAX_ROUNDS + '라운드)')
+        : ('🌍 세계일주 보드 시작 — ' + n + '명 · ' + maxRounds + '라운드 · 출발 자금 ' + START_CASH + '만원'));
       return st;
     }
 
@@ -154,12 +238,14 @@
       }
       if (!winners.length) { winners = [rows[0].seat]; max = rows[0].worth; }
       s.over = true; s.phase = 'result';
-      s.result = { type: 'assets', winners: winners, max: max, ranking: rows, reason: '라운드 종료 — 총자산 1위 우승! (' + max + '만원)' };
-      s.log.push('🏆 라운드 종료 — 총자산 1위: ' + winners.map(function (w) { return s.names[w]; }).join(', ') + ' (' + max + '만원)');
+      var rc = isClassic(s) ? ('안전 라운드 캡 ' + CLASSIC_MAX_ROUNDS + ' 도달 — 총자산 1위 우승! (' + max + '만원)') : ('라운드 종료 — 총자산 1위 우승! (' + max + '만원)');
+      s.result = { type: 'assets', winners: winners, max: max, ranking: rows, reason: rc };
+      s.log.push('🏆 ' + (isClassic(s) ? '안전 라운드 캡 도달 — ' : '라운드 종료 — ') + '총자산 1위: ' + winners.map(function (w) { return s.names[w]; }).join(', ') + ' (' + max + '만원)');
     }
     function bankrupt(s, seat) {
+      var sz = sizeOf(s);
       s.out[seat] = true; s.money[seat] = 0; s.jail[seat] = 0;
-      for (var i = 0; i < 28; i++) if (s.owner[i] === seat) { s.owner[i] = -1; s.level[i] = 0; s.landmark[i] = false; }
+      for (var i = 0; i < sz; i++) if (s.owner[i] === seat) { s.owner[i] = -1; s.level[i] = 0; s.landmark[i] = false; }
       s.log.push('💀 ' + s.names[seat] + ' 님이 파산했어요!');
       var al = aliveList(s);
       if (al.length === 1) finishSurvival(s, al[0]);
@@ -167,10 +253,11 @@
     }
     function pay(s, seat, amount, creditor) {
       if (amount <= 0) return true;
+      var sz = sizeOf(s), ts = tilesOf(s);
       var need = amount - s.money[seat];
       while (need > 0) {
         var pick = -1, pv = Infinity;
-        for (var i = 0; i < 28; i++) {
+        for (var i = 0; i < sz; i++) {
           if (s.owner[i] !== seat) continue;
           var v = saleValue(s, i);
           if (v < pv) { pv = v; pick = i; }
@@ -178,7 +265,7 @@
         if (pick < 0) break;
         s.money[seat] += pv; need -= pv;
         s.owner[pick] = -1; s.level[pick] = 0; s.landmark[pick] = false;
-        s.log.push('🏚️ ' + s.names[seat] + ' 님이 현금 부족으로 ' + TILES[pick].name + '을(를) ' + pv + '만원에 자동 매각');
+        s.log.push('🏚️ ' + s.names[seat] + ' 님이 현금 부족으로 ' + ts[pick].name + '을(를) ' + pv + '만원에 자동 매각');
       }
       if (s.money[seat] >= amount) {
         s.money[seat] -= amount;
@@ -193,7 +280,7 @@
       return false;
     }
     function sendToJail(s, seat) {
-      s.jail[seat] = JAIL_TURNS; s.pos[seat] = 7;
+      s.jail[seat] = JAIL_TURNS; s.pos[seat] = jailIdxOf(s);
       s.phase = 'jail';
       s.extraRoll = false;
       s.log.push('🏝️ ' + s.names[seat] + ' 님이 무인도로 향했어요 — ' + JAIL_TURNS + '턴을 기다려야 해요.');
@@ -213,12 +300,31 @@
       s.log.push('▶ ' + s.names[ns] + ' 님 차례 (라운드 ' + s.round + '/' + s.maxRounds + ')' + (s.jail[ns] > 0 ? ' — 무인도 ' + s.jail[ns] + '턴 남음' : ''));
     }
 
-    /* ---- 황금열쇠 14종 ---- */
+    /* ---- 황금열쇠 공통 ---- */
     function taxPay(s, seat, amt) {
       var ok = pay(s, seat, amt, -1);
-      if (s.over) return;
+      if (s.over) return ok;
       if (!ok && s.turn === seat && s.phase !== 'jail') endTurnInternal(s);
+      return ok;
     }
+    function fundPay(s, seat, amt) {
+      var ok = pay(s, seat, amt, -1);
+      if (ok && !s.over) s.fund = (s.fund || 0) + amt;
+      if (!ok && !s.over && s.turn === seat && s.phase !== 'jail') endTurnInternal(s);
+      return ok;
+    }
+    function countCitiesOf(s, seat) {
+      var c = 0, sz = sizeOf(s), ts = tilesOf(s);
+      for (var i = 0; i < sz; i++) if (s.owner[i] === seat && ts[i].type === 'city') c++;
+      return c;
+    }
+    function countHotelsOf(s, seat) {
+      var c = 0, sz = sizeOf(s), ts = tilesOf(s);
+      for (var i = 0; i < sz; i++) if (s.owner[i] === seat && ts[i].type === 'city' && (s.level[i] || 0) >= 3) c++;
+      return c;
+    }
+
+    /* ---- 황금열쇠 (⚡ 스피드 14종) ---- */
     var GOLD_CARDS = [
       { id: 0, title: '은행 배당금', text: '은행에서 15만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 15; } },
       { id: 1, title: '지역 축제 보조금', text: '보조금 10만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 10; } },
@@ -236,13 +342,42 @@
       { id: 11, title: '주식 배당금', text: '배당금 7만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 7; } },
       { id: 12, title: '무인도 유배', text: '무인도로 가서 3턴을 기다립니다.', fn: function (s, seat) { sendToJail(s, seat); } },
       { id: 13, title: '도시 청소 지원금', text: '가진 도시 1곳당 2만원을 받습니다.', fn: function (s, seat) {
-          var c = 0; for (var i = 0; i < 28; i++) if (s.owner[i] === seat) c++;
-          s.money[seat] += c * 2;
+          s.money[seat] += countCitiesOf(s, seat) * 2;
         } }
     ];
+
+    /* ---- 👑 클래식 황금열쇠 22종 (세금·기부금은 사회복지기금에 적립) ---- */
+    var GOLD_CARDS_CLASSIC = [
+      { id: 0, title: '은행 배당금', text: '은행에서 15만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 15; } },
+      { id: 1, title: '지역 축제 보조금', text: '축제 보조금 10만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 10; } },
+      { id: 2, title: '재산세', text: '재산세 8만원을 내고 사회복지기금에 적립됩니다.', fn: function (s, seat) { fundPay(s, seat, 8); } },
+      { id: 3, title: '무인도 탈출권', text: '무인도 탈출권을 1장 받습니다.', fn: function (s, seat) { s.escCards[seat] += 1; } },
+      { id: 4, title: '출발지로 이동', text: '출발지로 돌아가 월급 20만원을 받습니다.', fn: function (s, seat) { s.pos[seat] = 0; s.money[seat] += SALARY; } },
+      { id: 5, title: '대륙 횡단 열차', text: '시계 방향으로 5칸 이동합니다.', fn: function (s, seat, r, depth) { if (depth < 2 && !s.over) moveSteps(s, seat, 5, depth + 1, r); } },
+      { id: 6, title: '월급 두 배', text: '월급 보너스 20만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 20; } },
+      { id: 7, title: '과속 딱지', text: '벌금 5만원을 내고 사회복지기금에 적립됩니다.', fn: function (s, seat) { fundPay(s, seat, 5); } },
+      { id: 8, title: '생일 축하', text: '모든 플레이어에게 3만원씩 받습니다.', fn: function (s, seat) {
+          for (var i = 0; i < s.n && !s.over; i++) if (i !== seat && !s.out[i]) pay(s, i, 3, seat);
+        } },
+      { id: 9, title: '병원비', text: '병원비 8만원을 냅니다.', fn: function (s, seat) { taxPay(s, seat, 8); } },
+      { id: 10, title: '보험금 수령', text: '보험금 12만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 12; } },
+      { id: 11, title: '주식 배당금', text: '배당금 7만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 7; } },
+      { id: 12, title: '무인도 유배', text: '무인도로 가서 3턴을 기다립니다.', fn: function (s, seat) { sendToJail(s, seat); } },
+      { id: 13, title: '도시 청소 지원금', text: '가진 도시 1곳당 2만원을 받습니다.', fn: function (s, seat) { s.money[seat] += countCitiesOf(s, seat) * 2; } },
+      { id: 14, title: '사회복지기금 기부', text: '사회복지기금에 10만원을 기부합니다.', fn: function (s, seat) { fundPay(s, seat, 10); } },
+      { id: 15, title: '국제 박람회 개최', text: '내 도시를 박람회장으로! 가진 도시 1곳당 3만원을 받습니다.', fn: function (s, seat) { s.money[seat] += countCitiesOf(s, seat) * 3; } },
+      { id: 16, title: '노벨상 수상', text: '상금 20만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 20; } },
+      { id: 17, title: '호텔 리모델링 지원금', text: '호텔(최고 등급) 1곳당 10만원을 받습니다.', fn: function (s, seat) { s.money[seat] += countHotelsOf(s, seat) * 10; } },
+      { id: 18, title: '문화유산 답사', text: '답사 비용 5만원을 내고 사회복지기금에 적립됩니다.', fn: function (s, seat) { fundPay(s, seat, 5); } },
+      { id: 19, title: '세금 환급', text: '세금 환급 10만원을 받습니다.', fn: function (s, seat) { s.money[seat] += 10; } },
+      { id: 20, title: '도시 재개발 보조금', text: '가진 도시 1곳당 4만원을 받습니다.', fn: function (s, seat) { s.money[seat] += countCitiesOf(s, seat) * 4; } },
+      { id: 21, title: '크루즈 승선', text: '크루즈를 타고 시계 방향으로 3칸 이동합니다.', fn: function (s, seat, r, depth) { if (depth < 2 && !s.over) moveSteps(s, seat, 3, depth + 1, r); } }
+    ];
+
     function drawGold(s, seat, r, depth) {
-      var id = Math.abs(Math.floor(r() * GOLD_CARDS.length)) % GOLD_CARDS.length;
-      var c = GOLD_CARDS[id];
+      var cards = isClassic(s) ? GOLD_CARDS_CLASSIC : GOLD_CARDS;
+      var id = Math.abs(Math.floor(r() * cards.length)) % cards.length;
+      var c = cards[id];
       s.lastCard = { id: c.id, title: c.title, text: c.text };
       s.log.push('🗝️ ' + s.names[seat] + ' 황금열쇠 — ' + c.title + ': ' + c.text);
       s.phase = 'act';
@@ -250,15 +385,17 @@
     }
 
     function moveSteps(s, seat, steps, depth, r) {
+      var sz = sizeOf(s);
       for (var k = 0; k < steps; k++) {
-        s.pos[seat] = (s.pos[seat] + 1) % 28;
+        s.pos[seat] = (s.pos[seat] + 1) % sz;
         if (s.pos[seat] === 0) { s.money[seat] += SALARY; s.log.push('💰 ' + s.names[seat] + ' 님이 출발을 지나 월급 ' + SALARY + '만원을 받았어요.'); }
       }
       landOn(s, seat, s.pos[seat], depth, r);
     }
 
     function landOn(s, seat, idx, depth, r) {
-      var t = TILES[idx];
+      var ts = tilesOf(s);
+      var t = ts[idx];
       s.lastLanding = { seat: seat, idx: idx, type: t.type, name: t.name };
       s.phase = 'act';
       if (t.type === 'city') {
@@ -281,14 +418,37 @@
         s.log.push('🧾 ' + s.names[seat] + ' 님이 세금 ' + t.amount + '만원을 냈어요.');
         taxPay(s, seat, t.amount);
       } else if (t.type === 'fund') {
-        s.log.push('🎁 ' + s.names[seat] + ' 님이 복지기금 ' + t.amount + '만원을 기부했어요.');
-        taxPay(s, seat, t.amount);
+        if (isClassic(s)) {
+          /* 👑 클래식 코너: 사회복지기금에 쌓인 돈을 수령 */
+          var pot = s.fund || 0;
+          s.fund = 0; s.money[seat] += pot;
+          s.log.push(pot > 0 ? ('🎁 ' + s.names[seat] + ' 님이 사회복지기금 ' + pot + '만원을 받았어요!') : '🎁 사회복지기금이 비어 있어요.');
+        } else {
+          s.log.push('🎁 ' + s.names[seat] + ' 님이 복지기금 ' + t.amount + '만원을 기부했어요.');
+          taxPay(s, seat, t.amount);
+        }
+      } else if (t.type === 'tour') {
+        if (t.amount > 0) {
+          s.money[seat] += t.amount;
+          s.log.push('🏜️ ' + s.names[seat] + ' 님이 ' + t.name + ' 관광 수입으로 ' + t.amount + '만원을 받았어요.');
+        } else {
+          s.log.push('🏖️ ' + s.names[seat] + ' 님이 ' + t.name + '에서 한숨 돌렸어요. (아무 일 없음)');
+        }
+      } else if (t.type === 'transit') {
+        if (t.kind === 'airport') {
+          s.pos[seat] = 0; s.money[seat] += SALARY;
+          s.lastLanding = { seat: seat, idx: 0, type: 'start', name: '출발 (국제공항 경유)' };
+          s.log.push('✈️ ' + s.names[seat] + ' 님이 국제공항에서 출발지로 날아가 월급 ' + SALARY + '만원을 받았어요.');
+        } else {
+          s.log.push('🚢 ' + s.names[seat] + ' 님이 크루즈 여객선을 타고 3칸 앞으로 이동!');
+          if (depth < 2 && !s.over) moveSteps(s, seat, 3, depth + 1, r);
+        }
       } else if (t.type === 'island') {
         sendToJail(s, seat);
         if (!s.over && s.turn === seat) endTurnInternal(s);
       } else if (t.type === 'travel') {
         s.phase = depth > 0 ? 'act' : 'travel';
-        s.log.push('🚀 ' + s.names[seat] + ' 님이 우주여행에 도착 — ' + (depth > 0 ? '이번에는 이동하지 않아요.' : '원하는 칸으로 이동할 수 있어요!'));
+        s.log.push('🚀 ' + s.names[seat] + ' 님이 우주여행에 도착 — ' + (depth > 0 ? '이번에는 이동하지 않아요.' : '원하는 도시로 이동할 수 있어요!'));
       } else if (t.type === 'festival') {
         s.festivalSeat = seat;
         s.log.push('🏅 ' + s.names[seat] + ' 님이 올림픽 개최! 다음 올림픽까지 내 도시 통행료가 2배예요.');
@@ -299,7 +459,7 @@
     }
 
     function done(s, st) {
-      if (s.log && s.log.length > 140) s.log = s.log.slice(-140);
+      if (s.log && s.log.length > 160) s.log = s.log.slice(-160);
       s.seq = (st.seq || 0) + 1;
       return s;
     }
@@ -311,6 +471,8 @@
       var seat = act.seat;
       var me = s.turn;
       if (me < 0 || me >= s.n) return st;
+      var sz = sizeOf(s), ts = tilesOf(s);
+      var classic = isClassic(s);
 
       if (act.type === 'roll') {
         if (s.phase !== 'roll' || seat !== me || s.out[me]) return st;
@@ -363,9 +525,10 @@
       if (act.type === 'travel') {
         if (s.phase !== 'travel' || seat !== me) return st;
         var ti = act.idx;
-        if (!(ti >= 0 && ti < 28) || ti === 14) return st;
+        if (!(ti >= 0 && ti < sz) || ti === travelIdxOf(s)) return st;
+        if (classic && ts[ti].type !== 'city') return st;
         s.pos[me] = ti;
-        s.log.push('🚀 ' + s.names[me] + ' 님이 우주여행으로 ' + TILES[ti].name + '에 이동!');
+        s.log.push('🚀 ' + s.names[me] + ' 님이 우주여행으로 ' + ts[ti].name + '에 이동!');
         landOn(s, me, ti, 1, r);
         if (!s.over && s.turn === me && s.jail[me] > 0) endTurnInternal(s);
         return done(s, st);
@@ -374,9 +537,10 @@
         if (act.type !== 'sell' && s.phase !== 'act') return st;
         if (act.type === 'sell' && s.phase !== 'act' && s.phase !== 'roll') return st;
         if (seat !== me) return st;
+        if (classic && (act.type === 'landmark' || act.type === 'buyout')) return st; // 클래식: 랜드마크·인수 없음
         var idx = act.idx;
-        if (!(idx >= 0 && idx < 28) || !isCity(idx)) return st;
-        var tt = TILES[idx];
+        if (!(idx >= 0 && idx < sz) || ts[idx].type !== 'city') return st;
+        var tt = ts[idx];
         if (act.type === 'sell') {
           if (s.owner[idx] !== me) return st;
           var sv = saleValue(s, idx);
@@ -430,7 +594,8 @@
       if (!s || s.over || s.phase === 'result') return null;
       if (seat == null) seat = s.turn;
       if (s.turn !== seat || s.out[seat]) return null;
-      var ph = s.phase, idx = s.pos[seat], t = TILES[idx];
+      var ph = s.phase, idx = s.pos[seat], ts = tilesOf(s), sz = sizeOf(s), t = ts[idx];
+      var classic = isClassic(s);
       if (ph === 'roll') return { type: 'roll', seat: seat };
       if (ph === 'jail') {
         if (s.escCards[seat] > 0) return { type: 'jailCard', seat: seat };
@@ -439,11 +604,14 @@
       }
       if (ph === 'travel') {
         var best = -1, bv = -1;
-        for (var i = 0; i < 28; i++) {
-          var tt = TILES[i];
+        for (var i = 0; i < sz; i++) {
+          var tt = ts[i];
           if (tt.type === 'city' && s.owner[i] < 0 && s.money[seat] >= tt.price + 6 && tt.price > bv) { bv = tt.price; best = i; }
         }
-        if (best < 0) best = 0;
+        if (best < 0) {
+          for (var i2 = 0; i2 < sz; i2++) if (ts[i2].type === 'city' && s.owner[i2] < 0) { best = i2; break; }
+        }
+        if (best < 0) best = classic ? 1 : 0;
         return { type: 'travel', seat: seat, idx: best };
       }
       if (ph === 'act') {
@@ -452,8 +620,8 @@
             if (s.money[seat] >= t.price + 6) return { type: 'buy', seat: seat, idx: idx };
           } else if (s.owner[idx] === seat) {
             if (s.level[idx] < 3 && s.money[seat] >= t.price + 15) return { type: 'build', seat: seat, idx: idx };
-            if (s.level[idx] === 3 && !s.landmark[idx] && s.money[seat] >= t.price * 2 + 25) return { type: 'landmark', seat: seat, idx: idx };
-          } else if (s.level[idx] === 0 && !s.landmark[idx]) {
+            if (!classic && s.level[idx] === 3 && !s.landmark[idx] && s.money[seat] >= t.price * 2 + 25) return { type: 'landmark', seat: seat, idx: idx };
+          } else if (!classic && s.level[idx] === 0 && !s.landmark[idx]) {
             var cost = buyoutCost(idx);
             if (s.money[seat] >= cost + 20) return { type: 'buyout', seat: seat, idx: idx };
           }
@@ -468,6 +636,9 @@
     return {
       SALARY: SALARY, START_CASH: START_CASH, BAIL: BAIL, JAIL_TURNS: JAIL_TURNS, TOLL_MULT: TOLL_MULT,
       LEVEL_KR: LEVEL_KR, LEVEL_EMOJI: LEVEL_EMOJI, GROUPS: GROUPS, TILES: TILES, GOLD_CARDS: GOLD_CARDS,
+      GROUPS_CLASSIC: GROUPS_CLASSIC, TILES_CLASSIC: TILES_CLASSIC, GOLD_CARDS_CLASSIC: GOLD_CARDS_CLASSIC,
+      SIZE_SPEED: SIZE_SPEED, SIZE_CLASSIC: SIZE_CLASSIC, CLASSIC_MAX_ROUNDS: CLASSIC_MAX_ROUNDS,
+      isClassic: isClassic, tilesOf: tilesOf, sizeOf: sizeOf, groupsOf: groupsOf,
       aliveList: aliveList, aliveCount: aliveCount, isCity: isCity, investValue: investValue, saleValue: saleValue,
       buyoutCost: buyoutCost, tollOf: tollOf, netWorth: netWorth,
       createState: createState, dispatch: dispatch, botAction: botAction, projectForPlayer: projectWorldTrip
@@ -566,13 +737,15 @@
       for (var p = 0; p < n; p++) hands.push([]);
       for (var k = 0; k < HAND_SIZE; k++) for (var q = 0; q < n; q++) hands[q].push(deck.pop());
       for (p = 0; p < n; p++) hands[p] = sortHand(hands[p]);
+      var tmMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: tmMode,
+        firstMin: tmMode === 'speed' ? 15 : FIRST_MIN,
         deck: deck, hands: hands, table: [], initialDone: hands.map(function () { return false; }),
         turn: 0, phase: 'play', over: false, result: null, lastConfirm: null,
         log: [], notice: '', seq: 0
       };
-      st.log.push('🧩 타일 멜드 시작 — 106타일 · ' + n + '명 손패 ' + HAND_SIZE + '장 · 최초 등록 ' + FIRST_MIN + '점 이상!');
+      st.log.push('🧩 타일 멜드 시작 — 106타일 · ' + n + '명 손패 ' + HAND_SIZE + '장 · 최초 등록 ' + st.firstMin + '점 이상!');
       return st;
     }
 
@@ -624,7 +797,8 @@
           if (!h0set[tid]) return { ok: false, error: '최초 등록은 내 손패만으로 해야 해요.' };
           sum += tilePts(tid);
         }
-        if (sum < FIRST_MIN) return { ok: false, error: '최초 등록은 합 ' + FIRST_MIN + '점 이상이어야 해요. (현재 ' + sum + '점)' };
+        var fmin = s.firstMin || FIRST_MIN;
+        if (sum < fmin) return { ok: false, error: '최초 등록은 합 ' + fmin + '점 이상이어야 해요. (현재 ' + sum + '점)' };
         return { ok: true, played: h0.length - hand.length, first: true };
       }
       return { ok: true, played: h0.length - hand.length, first: false };
@@ -747,7 +921,7 @@
       var s = st, hand = s.hands[seat].slice(), table = s.table.map(function (x) { return x.slice(); });
       if (!s.initialDone[seat]) {
         var pick = chooseMelds(hand);
-        if (!pick.melds.length || pick.value < FIRST_MIN) return null;
+        if (!pick.melds.length || pick.value < (s.firstMin || FIRST_MIN)) return null;
         var used0 = {};
         pick.melds.forEach(function (m) { m.forEach(function (id) { used0[id] = 1; }); });
         var rest0 = hand.filter(function (id) { return !used0[id]; });
@@ -1039,8 +1213,10 @@
       var n = plan.n;
       var roles = shuffle(rolesFor(n), r);
       var sheriffSeat = roles.indexOf('sheriff');
+      var shMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
+      var hpSheriff = shMode === 'speed' ? 4 : 5, hpOther = shMode === 'speed' ? 3 : 4;
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: shMode,
         roles: roles, sheriffSeat: sheriffSeat,
         alive: [], hp: [], maxHp: [], hands: [], equip: [], inFront: [],
         deck: [], discard: [],
@@ -1049,8 +1225,8 @@
       };
       for (var i = 0; i < n; i++) {
         st.alive.push(true);
-        st.maxHp.push(roles[i] === 'sheriff' ? 5 : 4);
-        st.hp.push(roles[i] === 'sheriff' ? 5 : 4);
+        st.maxHp.push(roles[i] === 'sheriff' ? hpSheriff : hpOther);
+        st.hp.push(roles[i] === 'sheriff' ? hpSheriff : hpOther);
         st.hands.push([]);
         st.equip.push({ weapon: -1, barrel: -1, scope: -1, mustang: -1 });
         st.inFront.push([]);
@@ -1512,9 +1688,13 @@
     s.jail = fillArr(s.jail, n, function () { return 0; });
     s.escCards = fillArr(s.escCards, n, function () { return 0; });
     s.out = fillArr(s.out, n, function () { return false; }).map(function (b) { return !!b; });
-    s.owner = fillArr(s.owner, 28, function () { return -1; });
-    s.level = fillArr(s.level, 28, function () { return 0; });
-    s.landmark = fillArr(s.landmark, 28, function () { return false; }).map(function (b) { return !!b; });
+    var wsz = s.boardSize || (s.gameMode === 'classic' ? 40 : 28);
+    s.boardSize = wsz;
+    if (s.gameMode !== 'classic' && s.gameMode !== 'speed') s.gameMode = wsz === 40 ? 'classic' : 'speed';
+    s.owner = fillArr(s.owner, wsz, function () { return -1; });
+    s.level = fillArr(s.level, wsz, function () { return 0; });
+    s.landmark = fillArr(s.landmark, wsz, function () { return false; }).map(function (b) { return !!b; });
+    if (s.fund == null) s.fund = 0;
     s.log = strArr(s.log);
     s.dice = s.dice || null; s.lastLanding = s.lastLanding || null; s.lastCard = s.lastCard || null;
     if (s.festivalSeat == null) s.festivalSeat = -1;

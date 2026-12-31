@@ -22,27 +22,30 @@
      1. 오목 (Gomoku) — 1~2인, 1인은 AI 봇 대전
      ===================================================================== */
   var Gomoku = (function () {
-    var SIZE = 15;
+    var SIZE = 15, SIZE_CLASSIC = 19;
     var DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
-    function inb(r, c) { return r >= 0 && r < SIZE && c >= 0 && c < SIZE; }
+    function inb(r, c, sz) { sz = sz || SIZE; return r >= 0 && r < sz && c >= 0 && c < sz; }
     function createState(cfg) {
       cfg = cfg || {};
       var n = cfg.players || 1;
+      var mode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
+      var sz = mode === 'classic' ? SIZE_CLASSIC : SIZE;
       return {
-        n: n, size: SIZE, board: new Array(SIZE * SIZE).fill(0), turn: 1,
+        n: n, size: sz, gameMode: mode, board: new Array(sz * sz).fill(0), turn: 1,
         moves: [], last: null, over: false, winner: 0, winLine: null,
-        solo: n < 2, botSide: n < 2 ? 2 : 0, undoLeft: 1
+        solo: n < 2, botSide: n < 2 ? 2 : 0, undoLeft: mode === 'classic' ? 0 : 1
       };
     }
-    function checkWin(board, r, c) {
-      var p = board[r * SIZE + c];
+    function checkWin(board, r, c, size) {
+      var sz = size || Math.round(Math.sqrt(board.length));
+      var p = board[r * sz + c];
       if (!p) return null;
       for (var d = 0; d < 4; d++) {
         var dr = DIRS[d][0], dc = DIRS[d][1];
         var cells = [[r, c]];
         for (var s = -1; s <= 1; s += 2) {
           var rr = r + dr * s, cc = c + dc * s;
-          while (inb(rr, cc) && board[rr * SIZE + cc] === p) { cells.push([rr, cc]); rr += dr * s; cc += dc * s; }
+          while (inb(rr, cc, sz) && board[rr * sz + cc] === p) { cells.push([rr, cc]); rr += dr * s; cc += dc * s; }
         }
         if (cells.length >= 5) return cells;
       }
@@ -50,17 +53,18 @@
     }
     function dispatch(st, act) {
       var s = clone(st);
+      var sz = s.size || SIZE;
       if (act.type === 'place') {
         if (s.over) return s;
         var r = act.r, c = act.c;
-        if (!inb(r, c) || s.board[r * SIZE + c] !== 0) return s;
+        if (!inb(r, c, sz) || s.board[r * sz + c] !== 0) return s;
         var p = s.turn;
-        s.board[r * SIZE + c] = p;
+        s.board[r * sz + c] = p;
         s.last = { r: r, c: c, p: p };
         s.moves.push({ r: r, c: c, p: p });
-        var line = checkWin(s.board, r, c);
+        var line = checkWin(s.board, r, c, sz);
         if (line) { s.over = true; s.winner = p; s.winLine = line; return s; }
-        if (s.moves.length === SIZE * SIZE) { s.over = true; s.winner = 0; return s; }
+        if (s.moves.length === sz * sz) { s.over = true; s.winner = 0; return s; }
         s.turn = 3 - p;
         return s;
       }
@@ -70,14 +74,14 @@
         if (s.solo) {
           // solo: remove the bot's reply (if it is on top) and the player's own last stone
           if (s.moves.length && s.moves[s.moves.length - 1].p === s.botSide) {
-            var b = s.moves.pop(); s.board[b.r * SIZE + b.c] = 0;
+            var b = s.moves.pop(); s.board[b.r * sz + b.c] = 0;
           }
           if (s.moves.length) {
-            var m = s.moves.pop(); s.board[m.r * SIZE + m.c] = 0;
+            var m = s.moves.pop(); s.board[m.r * sz + m.c] = 0;
           }
           s.turn = 1;
         } else {
-          var lm = s.moves.pop(); s.board[lm.r * SIZE + lm.c] = 0; s.turn = lm.p;
+          var lm = s.moves.pop(); s.board[lm.r * sz + lm.c] = 0; s.turn = lm.p;
         }
         s.last = s.moves.length ? s.moves[s.moves.length - 1] : null;
         s.winLine = null; s.over = false; s.winner = 0;
@@ -85,15 +89,16 @@
       }
       return s;
     }
-    function evalPoint(board, r, c, p) {
+    function evalPoint(board, r, c, p, size) {
+      var sz = size || Math.round(Math.sqrt(board.length));
       var total = 0;
       for (var d = 0; d < 4; d++) {
         var dr = DIRS[d][0], dc = DIRS[d][1];
         var count = 1, open = 0;
         for (var s = -1; s <= 1; s += 2) {
           var rr = r + dr * s, cc = c + dc * s;
-          while (inb(rr, cc) && board[rr * SIZE + cc] === p) { count++; rr += dr * s; cc += dc * s; }
-          if (inb(rr, cc) && board[rr * SIZE + cc] === 0) open++;
+          while (inb(rr, cc, sz) && board[rr * sz + cc] === p) { count++; rr += dr * s; cc += dc * s; }
+          if (inb(rr, cc, sz) && board[rr * sz + cc] === 0) open++;
         }
         var sc = 0;
         if (count >= 5) sc = 1000000;
@@ -107,35 +112,36 @@
     }
     function aiChoose(st, rnd) {
       var s = st, me = s.turn, opp = 3 - me, board = s.board;
-      if (s.moves.length === 0) return { r: 7, c: 7 };
-      var best = -1e18, cands = [], center = (SIZE - 1) / 2;
-      for (var r = 0; r < SIZE; r++) {
-        for (var c = 0; c < SIZE; c++) {
-          if (board[r * SIZE + c] !== 0) continue;
+      var sz = s.size || SIZE;
+      if (s.moves.length === 0) return { r: Math.floor(sz / 2), c: Math.floor(sz / 2) };
+      var best = -1e18, cands = [], center = (sz - 1) / 2;
+      for (var r = 0; r < sz; r++) {
+        for (var c = 0; c < sz; c++) {
+          if (board[r * sz + c] !== 0) continue;
           var near = false;
           for (var dr = -2; dr <= 2 && !near; dr++) {
             for (var dc = -2; dc <= 2; dc++) {
               var rr = r + dr, cc = c + dc;
-              if (rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE && board[rr * SIZE + cc] !== 0) { near = true; break; }
+              if (rr >= 0 && rr < sz && cc >= 0 && cc < sz && board[rr * sz + cc] !== 0) { near = true; break; }
             }
           }
           if (!near) continue;
-          var atk = evalPoint(board, r, c, me);
-          var def = evalPoint(board, r, c, opp);
-          var centerBonus = (14 - (Math.abs(r - center) + Math.abs(c - center))) * 0.5;
+          var atk = evalPoint(board, r, c, me, sz);
+          var def = evalPoint(board, r, c, opp, sz);
+          var centerBonus = ((sz - 1) - (Math.abs(r - center) + Math.abs(c - center))) * 0.5;
           var score = atk * 1.0 + def * 0.95 + centerBonus;
           if (score > best + 1e-9) { best = score; cands = [{ r: r, c: c }]; }
           else if (Math.abs(score - best) <= 1e-9) cands.push({ r: r, c: c });
         }
       }
       if (!cands.length) {
-        for (var i = 0; i < SIZE * SIZE; i++) if (board[i] === 0) return { r: Math.floor(i / SIZE), c: i % SIZE };
+        for (var i = 0; i < sz * sz; i++) if (board[i] === 0) return { r: Math.floor(i / sz), c: i % sz };
         return null;
       }
       var pick = (rnd ? rnd() : Math.random()) * cands.length;
       return cands[Math.min(Math.floor(pick), cands.length - 1)];
     }
-    return { SIZE: SIZE, createState: createState, dispatch: dispatch, checkWin: checkWin, aiChoose: aiChoose, evalPoint: evalPoint };
+    return { SIZE: SIZE, SIZE_CLASSIC: SIZE_CLASSIC, createState: createState, dispatch: dispatch, checkWin: checkWin, aiChoose: aiChoose, evalPoint: evalPoint };
   })();
 
   /* =====================================================================
@@ -147,10 +153,11 @@
     function createState(cfg) {
       cfg = cfg || {};
       var n = cfg.players || 1;
+      var mode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
       var b = new Array(64).fill(0);
       b[3 * 8 + 3] = 2; b[3 * 8 + 4] = 1; b[4 * 8 + 3] = 1; b[4 * 8 + 4] = 2;
       return {
-        n: n, board: b, turn: 1, solo: n < 2, botSide: n < 2 ? 2 : 0,
+        n: n, gameMode: mode, board: b, turn: 1, solo: n < 2, botSide: n < 2 ? 2 : 0,
         over: false, pass: null, lastFlips: [], lastMove: null, moveNo: 0, winner: 0
       };
     }
@@ -200,7 +207,15 @@
           var ct = counts(s.board);
           s.winner = ct[1] > ct[2] ? 1 : ct[2] > ct[1] ? 2 : 0;
           var tot = ct[1] + ct[2];
-          s.finalScore = { 1: tot ? Math.round(ct[1] * 64 / tot) : 32, 2: tot ? Math.round(ct[2] * 64 / tot) : 32, raw1: ct[1], raw2: ct[2] };
+          if (s.gameMode === 'classic') {
+            /* 정통 오셀로: 남은 빈칸은 승자에게 귀속 (동점이면 무승부) */
+            var empty = 64 - tot;
+            var f1 = ct[1] + (s.winner === 1 ? empty : 0);
+            var f2 = ct[2] + (s.winner === 2 ? empty : 0);
+            s.finalScore = { 1: f1, 2: f2, raw1: ct[1], raw2: ct[2], empty: empty };
+          } else {
+            s.finalScore = { 1: tot ? Math.round(ct[1] * 64 / tot) : 32, 2: tot ? Math.round(ct[2] * 64 / tot) : 32, raw1: ct[1], raw2: ct[2] };
+          }
         }
         return s;
       }
@@ -250,7 +265,8 @@
       { id: 'largeStraight', name: 'L스트레이트', hint: '연속 5개 → 30' },
       { id: 'yacht', name: '야추', hint: '같은 눈 5개 → 50' }
     ];
-    function scoreCat(dice, cat) {
+    function scoreCat(dice, cat, mode) {
+      var classic = mode === 'classic';
       var cnt = [0, 0, 0, 0, 0, 0, 0], sum = 0;
       for (var i = 0; i < dice.length; i++) { cnt[dice[i]]++; sum += dice[i]; }
       var faces = ['', 'ones', 'twos', 'threes', 'fours', 'fives', 'sixes'];
@@ -261,37 +277,41 @@
       if (cat === 'fullHouse') {
         var has3 = false, has2 = false;
         for (var w = 1; w <= 6; w++) { if (cnt[w] === 3) has3 = true; if (cnt[w] === 2) has2 = true; }
-        return has3 && has2 ? sum : 0;
+        if (!(has3 && has2)) return 0;
+        return classic ? 25 : sum;
       }
       if (cat === 'smallStraight') {
-        for (var s = 1; s <= 3; s++) if (cnt[s] && cnt[s + 1] && cnt[s + 2] && cnt[s + 3]) return 15;
+        for (var s = 1; s <= 3; s++) if (cnt[s] && cnt[s + 1] && cnt[s + 2] && cnt[s + 3]) return classic ? 30 : 15;
         return 0;
       }
       if (cat === 'largeStraight') {
         var a = cnt[1] && cnt[2] && cnt[3] && cnt[4] && cnt[5];
         var b = cnt[2] && cnt[3] && cnt[4] && cnt[5] && cnt[6];
-        return a || b ? 30 : 0;
+        return a || b ? (classic ? 40 : 30) : 0;
       }
       if (cat === 'yacht') { for (var y = 1; y <= 6; y++) if (cnt[y] === 5) return 50; return 0; }
       return 0;
     }
-    function totals(sc) {
+    function totals(sc, extraBonus) {
       var upper = 0, lower = 0;
       for (var i = 0; i < 6; i++) upper += sc[i] || 0;
       for (var j = 6; j < 12; j++) lower += sc[j] || 0;
       var bonus = upper >= 63 ? 35 : 0;
-      return { upper: upper, bonus: bonus, lower: lower, total: upper + bonus + lower };
+      var extra = extraBonus || 0;
+      return { upper: upper, bonus: bonus, lower: lower, extra: extra, total: upper + bonus + lower + extra };
     }
     function createState(cfg) {
       cfg = cfg || {};
       var n = Math.max(1, Math.min(10, cfg.players || 1));
       var names = cfg.names || [];
+      var mode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
       var outNames = [], bots = [];
       for (var i = 0; i < n; i++) { outNames.push(names[i] || (i === 0 ? '나' : '친구' + (i + 1))); bots.push(false); }
       if (cfg.addBot && n < 10) { n++; outNames.push('🤖 AI 봇'); bots.push(true); }
       return {
-        n: n, names: outNames, bots: bots,
+        n: n, names: outNames, bots: bots, gameMode: mode,
         scores: outNames.map(function () { return new Array(12).fill(null); }),
+        yachtBonus: new Array(n).fill(0),
         turn: 0, round: 1, dice: [1, 1, 1, 1, 1], holds: [false, false, false, false, false],
         rollsUsed: 0, over: false, winners: []
       };
@@ -325,12 +345,19 @@
         var ci = -1;
         for (var c = 0; c < CATS.length; c++) if (CATS[c].id === act.cat) ci = c;
         if (ci < 0 || s.scores[s.turn][ci] !== null) return s;
-        s.scores[s.turn][ci] = scoreCat(s.dice, act.cat);
+        var md = s.gameMode === 'classic' ? 'classic' : 'speed';
+        var val = scoreCat(s.dice, act.cat, md);
+        if (md === 'classic') {
+          /* 정통 야추: 이미 야추 50점을 기록한 뒤 또 야추가 나오면 다른 칸에 넣어도 +100 보너스 */
+          var isY = true; for (var dq = 1; dq < 5; dq++) if (s.dice[dq] !== s.dice[0]) isY = false;
+          if (isY && act.cat !== 'yacht' && s.scores[s.turn][11] === 50) s.yachtBonus[s.turn] = (s.yachtBonus[s.turn] || 0) + 100;
+        }
+        s.scores[s.turn][ci] = val;
         s.holds = [false, false, false, false, false]; s.rollsUsed = 0; s.dice = [1, 1, 1, 1, 1];
         if (s.turn === s.n - 1) {
           if (s.round >= 12) {
             s.over = true;
-            var ts = s.scores.map(function (sc) { return totals(sc).total; });
+            var ts = s.scores.map(function (sc, ti) { return totals(sc, s.yachtBonus ? s.yachtBonus[ti] : 0).total; });
             var mx = Math.max.apply(null, ts);
             s.winners = [];
             for (var w = 0; w < ts.length; w++) if (ts[w] === mx) s.winners.push(w);
@@ -452,8 +479,10 @@
       [1, 2, 3].forEach(function (lv) { deck[lv] = shuffle(deck[lv], rnd); });
       var face = { 1: [], 2: [], 3: [] };
       [1, 2, 3].forEach(function (lv) { face[lv] = deck[lv].splice(0, 4); });
+      var mode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
+      var target = mode === 'classic' ? 18 : 15;
       var noblePool = NOBLE_REQS.map(function (req, i) { return { id: i, pts: 3, req: req }; });
-      var nobles = shuffle(noblePool, rnd).slice(0, n + 1);
+      var nobles = shuffle(noblePool, rnd).slice(0, mode === 'classic' ? 5 : n + 1);
       var tk = tokenCountFor(n);
       var players = [];
       for (var i = 0; i < n; i++) {
@@ -461,7 +490,7 @@
       }
       return {
         n: n, names: names, players: players, bank: { tokens: [tk, tk, tk, tk, tk], gold: 5 },
-        deck: deck, face: face, nobles: nobles, turn: 0, round: 1,
+        deck: deck, face: face, nobles: nobles, turn: 0, round: 1, gameMode: mode, target: target,
         lastRound: false, lastTrigger: -1, over: false, winners: [], passCount: 0
       };
     }
@@ -506,7 +535,7 @@
     }
     function endTurn(s) {
       var p = s.players[s.turn];
-      if (p.points >= 15 && !s.lastRound) { s.lastRound = true; s.lastTrigger = s.turn; }
+      if (p.points >= (s.target || 15) && !s.lastRound) { s.lastRound = true; s.lastTrigger = s.turn; }
       var next = (s.turn + 1) % s.n;
       if (s.lastRound && next === 0) {
         s.over = true; computeWinners(s);
@@ -697,13 +726,22 @@
       var n = Math.max(3, Math.min(10, cfg.players || 4));
       var names = (cfg.names || []).slice(0, n);
       while (names.length < n) names.push('친구' + (names.length + 1));
+      var mode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
       var st = {
-        n: n, names: names, foolMode: !!cfg.foolMode, timerSec: cfg.timerSec || 180,
+        n: n, names: names, foolMode: !!cfg.foolMode, gameMode: mode,
+        timerSec: cfg.timerSec || (mode === 'classic' ? 300 : 180),
         topicPref: cfg.topic || 'random', round: 1, liarCount: cfg.liarCount ? Math.max(1, Math.min(2, cfg.liarCount)) : liarCountFor(n),
+        matchTarget: mode === 'classic' ? 2 : 0, matchWinner: null, over: false,
         score: { citizens: 0, liars: 0 }
       };
       if (n < 7) st.liarCount = 1;
       return newRound(st, rnd);
+    }
+    function checkMatch(s) {
+      if (s.matchTarget && (s.score.citizens >= s.matchTarget || s.score.liars >= s.matchTarget)) {
+        s.over = true;
+        s.matchWinner = s.score.citizens > s.score.liars ? 'citizens' : 'liars';
+      }
     }
     function dispatch(st, act, rnd) {
       var s = clone(st);
@@ -733,13 +771,13 @@
         if (top.length > 1) {
           if (s.voteRound === 0) { s.voteRound = 1; s.tied = top; s.votes = new Array(s.n).fill(-1); s.voteIdx = 0; return s; }
           s.phase = 'result'; s.result = { winner: 'liars', reason: '지목이 끝까지 갈려 아무도 확정되지 않았어요. 라이어 승리!' };
-          s.score.liars++; return s;
+          s.score.liars++; checkMatch(s); return s;
         }
         var c = top[0]; s.caught = c;
         if (s.liars.indexOf(c) >= 0) { s.phase = 'guess'; s.guessIdx = c; return s; }
         s.phase = 'result';
         s.result = { winner: 'citizens', reason: '지목된 ' + s.names[c] + ' 님은 라이어가 아니었어요! 시민 승리!' };
-        s.score.citizens++;
+        s.score.citizens++; checkMatch(s);
         return s;
       }
       if (act.type === 'guess') {
@@ -751,11 +789,11 @@
         } else {
           s.result = { winner: 'citizens', reason: '라이어 ' + s.names[s.guessIdx] + ' 님이 제시어를 맞히지 못했어요. 정답은 "' + s.answer + '". 시민 승리!' };
         }
-        s.score[s.result.winner]++;
+        s.score[s.result.winner]++; checkMatch(s);
         return s;
       }
       if (act.type === 'nextRound') {
-        if (s.phase !== 'result') return s;
+        if (s.phase !== 'result' || s.over) return s;
         s.round++;
         newRound(s, rnd);
         return s;
@@ -802,6 +840,17 @@
       else { C.wolf = 3; C.minion = 1; C.hunter = 1; C.tanner = 1; C.villager = 3; }
       return C;
     }
+    /* 👑 클래식: 모든 밤 행동 역할(예언자·도둑·말성쟁이·수면자) + 사냥꾼·무두장이·하수인을 포함한 풀 구성 */
+    function classicRoles(n) {
+      n = Math.max(3, Math.min(10, n | 0));
+      var C = {
+        wolf: n >= 6 ? (n >= 9 ? 3 : 2) : 1, seer: 1, robber: 1, troublemaker: 1, insomniac: 1,
+        hunter: 1, tanner: n >= 4 ? 1 : 0, minion: n >= 5 ? 1 : 0, villager: 0
+      };
+      var used = 0; for (var k in C) used += C[k];
+      C.villager = Math.max(0, (n + 3) - used);
+      return C;
+    }
     function totalCounts(C) { var t = 0; for (var k in C) t += C[k] || 0; return t; }
     function validateCounts(n, C) {
       if (totalCounts(C) !== n + 3) return '카드는 모두 ' + (n + 3) + '장이어야 해요 (현재 ' + totalCounts(C) + '장).';
@@ -821,14 +870,15 @@
       var n = Math.max(3, Math.min(10, cfg.players || 4));
       var names = (cfg.names || []).slice(0, n);
       while (names.length < n) names.push('친구' + (names.length + 1));
-      var counts = cfg.counts ? clone(cfg.counts) : recommendRoles(n);
-      if (validateCounts(n, counts)) counts = recommendRoles(n);
+      var mode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
+      var counts = cfg.counts ? clone(cfg.counts) : (mode === 'classic' ? classicRoles(n) : recommendRoles(n));
+      if (validateCounts(n, counts)) counts = mode === 'classic' ? classicRoles(n) : recommendRoles(n);
       var r = rnd || Math.random;
       var deck = shuffle(deckFromCounts(counts), r);
       var hands = deck.slice(0, n), center = deck.slice(n, n + 3);
       var steps = NIGHT_ORDER.filter(function (k) { return (counts[k] || 0) > 0; });
       return {
-        n: n, names: names, counts: counts, initialHands: hands.slice(), hands: hands, center: center,
+        n: n, names: names, counts: counts, gameMode: mode, initialHands: hands.slice(), hands: hands, center: center,
         steps: steps, phase: 'deal', dealIdx: 0, stepIdx: 0, lastPeek: null, nightLog: [],
         timerSec: cfg.timerSec || 300, votes: new Array(n).fill(-1), voteIdx: 0,
         eliminated: [], result: null, round: 1, notice: ''
@@ -961,7 +1011,7 @@
     }
     return {
       ROLES: ROLES, ROLE_KEYS: ROLE_KEYS, NIGHT_ORDER: NIGHT_ORDER, NIGHT_INFO: NIGHT_INFO,
-      recommendRoles: recommendRoles, totalCounts: totalCounts, validateCounts: validateCounts,
+      recommendRoles: recommendRoles, classicRoles: classicRoles, totalCounts: totalCounts, validateCounts: validateCounts,
       createState: createState, dispatch: dispatch, holderOf: holderOf
     };
   })();
@@ -1018,7 +1068,7 @@
       }
       var useExt = false;
       if (n >= 9) useExt = true;
-      else if (n === 8 && opts.extension) useExt = true;
+      else if (n === 8 && (opts.extension || opts.gameMode === 'classic')) useExt = true;
       var totalRoles = useExt ? 10 : 8;
       var faceUp = 0, faceDown = 0;
       if (mode === 'draft') {
@@ -1031,6 +1081,7 @@
     }
     function defaultTarget(humanCount, opts) {
       if (opts && opts.target) return opts.target;
+      if (opts && opts.gameMode === 'classic') return 8;
       if ((humanCount === 2 || humanCount === 3) && opts && opts.fillBots === false) return 8;
       return 7;
     }
@@ -1044,12 +1095,13 @@
       for (var i = 0; i < humanCount; i++) { names.push((cfg.names && cfg.names[i]) || (i === 0 ? '나' : '친구' + (i + 1))); bots.push(false); }
       for (var b = 0; b < plan.botsAdded; b++) { names.push('🤖 AI 봇 ' + (b + 1)); bots.push(true); }
       var target = defaultTarget(humanCount, cfg);
+      var cMode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
       var baseCards = CARD_DEFS.map(function (c) { return c.id; });
       var deck = shuffle(baseCards.concat(baseCards, baseCards), r); // 3 copies of each of the 31 districts (93 cards)
       var players = [];
       for (var p = 0; p < n; p++) players.push({ name: names[p], bot: bots[p], hand: [], gold: 2, districts: [] });
       var st = {
-        n: n, humanCount: humanCount, names: names, bots: bots, players: players, roles: new Array(11).fill(-1),
+        n: n, humanCount: humanCount, names: names, bots: bots, gameMode: cMode, players: players, roles: new Array(11).fill(-1),
         target: target, plan: plan, draft: null, phase: 'call', round: 1, firstPlayer: 0,
         callOrder: [], callIdx: 0, callRole: 0, actor: -1,
         killedRole: 0, stealRole: 0, protectedPid: -1, crownPid: -1,

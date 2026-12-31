@@ -72,8 +72,10 @@
       var n = Math.max(3, Math.min(10, Number(cfg.players) || 4));
       var names = [];
       for (var i = 0; i < n; i++) names.push((cfg.names && cfg.names[i]) || ('플레이어' + (i + 1)));
+      var sfMode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
       var spyCount = n >= 7 ? (Number(cfg.spyCount) === 2 ? 2 : 1) : 1;
-      var st = { n: n, names: names, spyCount: spyCount, timerSec: cfg.timerSec || 300, round: 1, score: { citizens: 0, spies: 0 } };
+      if (sfMode === 'classic' && cfg.spyCount == null && n >= 7) spyCount = 2;
+      var st = { n: n, names: names, gameMode: sfMode, spyCount: spyCount, timerSec: cfg.timerSec || (sfMode === 'classic' ? 480 : 300), round: 1, score: { citizens: 0, spies: 0 } };
       newRound(st, r);
       return st;
     }
@@ -228,8 +230,10 @@
       var r = rnd || Math.random;
       var plan = seatPlan(cfg, 10, 4);
       if (plan.n < 2) { plan.names.push('🤖 AI 봇 1'); plan.bots.push(true); plan.n = plan.names.length; }
+      var mode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
       var st = {
-        n: plan.n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots,
+        n: plan.n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: mode,
+        chambersMax: mode === 'speed' ? 4 : 6, handSize: mode === 'speed' ? 4 : 5, maxSubmit: mode === 'speed' ? 2 : 3,
         round: 1, baseRank: 'A', hands: [], alive: new Array(plan.n).fill(true),
         pile: [], lastSubmit: null, turn: 0, phase: 'play',
         chambers: 6, bulletAt: 1, lastShot: null, lastReveal: null,
@@ -248,15 +252,16 @@
       deck = shuffle(deck, r);
       s.hands = [];
       for (var q = 0; q < s.n; q++) s.hands[q] = [];
+      var hs = s.handSize || 5, cm = s.chambersMax || 6;
       for (q = 0; q < s.n; q++) {
         if (!s.alive[q]) continue;
-        for (var k = 0; k < 5 && deck.length; k++) s.hands[q].push(deck.pop());
+        for (var k = 0; k < hs && deck.length; k++) s.hands[q].push(deck.pop());
       }
-      s.pile = []; s.lastSubmit = null; s.chambers = 6; s.bulletAt = 1 + Math.floor(r() * 6);
+      s.pile = []; s.lastSubmit = null; s.chambers = cm; s.bulletAt = 1 + Math.floor(r() * cm);
       s.starter = nextAlive(s, s.starter < 0 ? s.n - 1 : s.starter);
       s.turn = s.starter;
       s.lastReveal = null; s.lastShot = null;
-      s.log.push('🍻 라운드 ' + s.round + ' 시작 — 기준 카드: ' + RANK_LABEL[s.baseRank] + ' · 탄창 6칸 · 선: ' + s.names[s.turn]);
+      s.log.push('🍻 라운드 ' + s.round + ' 시작 — 기준 카드: ' + RANK_LABEL[s.baseRank] + ' · 탄창 ' + cm + '칸 · 선: ' + s.names[s.turn]);
     }
     function finish(s) {
       var w = -1;
@@ -272,7 +277,7 @@
       if (act.type === 'submit') {
         if (seat !== s.turn || !s.alive[seat]) return s;
         var cards = (act.cards || []).map(Number);
-        if (cards.length < 1 || cards.length > 3) return s;
+        if (cards.length < 1 || cards.length > (s.maxSubmit || 3)) return s;
         var hand = s.hands[seat].slice(), picked = [], seen = {};
         for (var i = 0; i < cards.length; i++) {
           var at = hand.indexOf(cards[i]);
@@ -350,6 +355,7 @@
       if (hand.length <= 3 && valid.length === hand.length) playN = hand.length;
       else if (valid.length >= 2 && hand.length <= 6) playN = 2;
       else playN = 1;
+      playN = Math.min(playN, s.maxSubmit || 3);
       var chosen = [];
       for (var i = 0; i < valid.length && chosen.length < playN; i++) chosen.push(valid[i]);
       if (!chosen.length) chosen.push(junk.length ? junk[0] : hand[0]);
@@ -395,12 +401,14 @@
       var deck = [];
       for (var c = 0; c < 3; c++) for (var role = 0; role < 5; role++) deck.push(role);
       deck = shuffle(deck, r);
+      var cMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
+      var startCoins = cMode === 'speed' ? 4 : 2, coupCost = cMode === 'speed' ? 5 : 7;
       var players = [];
       for (var q = 0; q < n; q++) {
-        players.push({ name: plan.names[q], bot: plan.bots[q], coins: 2, hand: [deck.pop(), deck.pop()] });
+        players.push({ name: plan.names[q], bot: plan.bots[q], coins: startCoins, hand: [deck.pop(), deck.pop()] });
       }
       return {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, deck: deck,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: cMode, coupCost: coupCost, deck: deck,
         players: players, turn: 0, phase: 'act', pending: null, lose: null, exchange: null,
         lastReveal: null, log: [], result: null, over: false, winner: -1, notice: ''
       };
@@ -522,9 +530,10 @@
         if (act.move === 'coup') {
           var ct = act.target;
           if (!(ct >= 0 && ct < s.n) || ct === seat || !isAlive(s, ct)) return s;
-          if (pl.coins < 7) return s;
-          pl.coins -= 7;
-          s.log.push('💥 ' + pl.name + ' 님이 쿠(7코인)를 선언! ' + s.players[ct].name + ' 님의 영향력 1장이 사라집니다.');
+          var cc = s.coupCost || 7;
+          if (pl.coins < cc) return s;
+          pl.coins -= cc;
+          s.log.push('💥 ' + pl.name + ' 님이 쿠(' + cc + '코인)를 선언! ' + s.players[ct].name + ' 님의 영향력 1장이 사라집니다.');
           startLose(s, ct, { kind: 'coup' });
           return s;
         }
@@ -633,7 +642,7 @@
         var opps = othersAlive(s, seat).map(function (i) { return { i: i, p: s.players[i] }; });
         opps.sort(function (a, b) { return (b.p.hand.length * 5 + b.p.coins) - (a.p.hand.length * 5 + a.p.coins); });
         var has = function (r) { return me.hand.indexOf(r) >= 0; };
-        if (me.coins >= 7 && opps.length) return { type: 'act', move: 'coup', target: opps[0].i };
+        if (me.coins >= (s.coupCost || 7) && opps.length) return { type: 'act', move: 'coup', target: opps[0].i };
         if (me.coins >= 3 && opps.length && (has(1) || Math.random() < 0.18)) return { type: 'act', move: 'assassinate', target: opps[0].i };
         if (has(0)) return { type: 'act', move: 'tax' };
         if (has(3)) {
@@ -733,9 +742,10 @@
       var r = rnd || Math.random;
       var plan = seatPlan(cfg, 6, 4);
       var n = plan.n;
-      var goal = Math.max(1, Math.min(5, Number(cfg.goal) || 3));
+      var lMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
+      var goal = Math.max(1, Math.min(5, Number(cfg.goal) || (lMode === 'speed' ? 2 : 3)));
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, goal: goal,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: lMode, goal: goal,
         deck: [], hidden: null, hands: [], out: [], protected: [], tokens: new Array(n).fill(0),
         turn: 0, starter: 0, nextStarter: 0, round: 1, phase: 'play',
         lastPeek: null, lastAction: null, log: [], roundResult: null, result: null, over: false, notice: ''
@@ -1002,9 +1012,11 @@
       var r = rnd || Math.random;
       var plan = seatPlan(cfg, 10, 4);
       var n = plan.n;
+      var sxMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
+      var sxHand = sxMode === 'speed' ? 6 : 10;
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots,
-        round: 1, maxRounds: Number(cfg.maxRounds) || 10,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: sxMode, handSize: sxHand,
+        round: 1, maxRounds: Number(cfg.maxRounds) || (sxMode === 'speed' ? 5 : 10),
         rows: [], hands: [], picked: [], revealPicks: null,
         totals: new Array(n).fill(0), roundScores: new Array(n).fill(0),
         deck: [], deckCount: 0, resolveQueue: [], pickRow: null, lastRound: null, log: [],
@@ -1019,9 +1031,10 @@
       deck = shuffle(deck, r || Math.random);
       s.rows = [[deck.pop()], [deck.pop()], [deck.pop()], [deck.pop()]];
       s.hands = [];
+      var hs = s.handSize || 10;
       for (var p = 0; p < s.n; p++) {
         var h = [];
-        for (var k = 0; k < 10; k++) h.push(deck.pop());
+        for (var k = 0; k < hs; k++) h.push(deck.pop());
         s.hands[p] = h.sort(function (a, b) { return a - b; });
       }
       s.deck = []; s.deckCount = deck.length;
@@ -1239,8 +1252,10 @@
         for (var k = 0; k < 3; k++) h.push(deck.pop());
         hands.push(h); traps.push([]);
       }
+      var mfMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: mfMode,
+        declareN: mfMode === 'speed' ? 7 : 10,
         deck: deck, discard: [], hands: hands, traps: traps,
         declared: new Array(n).fill(false),
         turn: 0, phase: 'play', actionDone: false, trapPlaced: false,
@@ -1265,7 +1280,8 @@
       return false;
     }
     function updateDeclared(s) {
-      for (var i = 0; i < s.n; i++) if (s.declared[i] && s.hands[i].length !== 10) s.declared[i] = false;
+      var dn = s.declareN || 10;
+      for (var i = 0; i < s.n; i++) if (s.declared[i] && s.hands[i].length !== dn) s.declared[i] = false;
     }
     function removeRandCards(s, seat, n) {
       var removed = [];
@@ -1393,7 +1409,7 @@
     }
     function win(s, seat) {
       s.phase = 'result'; s.over = true; s.winner = seat;
-      s.result = { winner: seat, reason: s.names[seat] + ' 님이 10장을 지켜내고 컵케이크 타임에 성공했어요! 🧁' };
+      s.result = { winner: seat, reason: s.names[seat] + ' 님이 ' + (s.declareN || 10) + '장을 지켜내고 컵케이크 타임에 성공했어요! 🧁' };
       s.log.push('🏆 ' + s.names[seat] + ' 님 우승!');
     }
     function deckEmpty(s) { return !s.deck.length && !s.discard.length; }
@@ -1413,12 +1429,13 @@
     }
     function beginTurn(s, seat) {
       s.turn = seat; s.actionDone = false; s.trapPlaced = false;
+      var dn = s.declareN || 10;
       if (s.declared[seat]) {
-        if (s.hands[seat].length === 10) { win(s, seat); return; }
+        if (s.hands[seat].length === dn) { win(s, seat); return; }
         s.declared[seat] = false;
       }
       s.phase = 'play';
-      if (s.hands[seat].length === 10) {
+      if (s.hands[seat].length === dn) {
         s.declared[seat] = true;
         s.lastEvent = { type: 'declare', seat: seat };
         s.log.push('🍰 ' + s.names[seat] + ' 님이 "컵케이크 타임!"을 선언했어요! 한 바퀴 버티면 우승!');
@@ -1595,7 +1612,8 @@
       if (s.phase !== 'play') return null;
       if (seat == null) seat = s.turn;
       if (s.turn !== seat || s.actionDone) return null;
-      if (s.declared[seat] && s.hands[seat].length === 10) return { type: 'pass', seat: seat };
+      var dn2 = s.declareN || 10;
+      if (s.declared[seat] && s.hands[seat].length === dn2) return { type: 'pass', seat: seat };
       var h = s.hands[seat];
       if (!s.trapPlaced && s.traps[seat].length < 3 && h.length >= 6 && h.length <= 8) {
         var trapCard = findCard(h, function (d) { return d.type === 'trap'; });
@@ -1605,7 +1623,7 @@
       for (var q = 0; q < s.n; q++) {
         if (q === seat || !s.hands[q].length) continue;
         var sc2 = (s.declared[q] ? 100 : 0) + s.hands[q].length;
-        if ((s.declared[q] || s.hands[q].length >= 10) && sc2 > tScore) { tScore = sc2; threat = q; }
+        if ((s.declared[q] || s.hands[q].length >= dn2) && sc2 > tScore) { tScore = sc2; threat = q; }
       }
       if (threat >= 0 && Math.random() < 0.6) {
         var bestH = -1, bestVal = 0;
@@ -1620,7 +1638,7 @@
           return { type: 'playAction', seat: seat, card: bestH, target: threat };
         }
       }
-      if (h.length > 10) {
+      if (h.length > dn2) {
         var anyAct = findCard(h, function (d) { return d.type === 'action' && (!d.target || optTargets(s, seat, d.fx === 'removeTrap' ? 'trap' : 'cards').length > 0); });
         if (anyAct != null) {
           var da = defOf(anyAct);
@@ -1639,7 +1657,7 @@
           var db = defOf(h[k]);
           if (db.type === 'action' && (db.fx === 'draw' || db.fx === 'drawDiscard' || db.fx === 'exchange')) {
             var gain = db.fx === 'exchange' ? 0.5 : (db.n - (db.d || 0));
-            if (gain > bestN && h.length + gain <= 10) { bestN = gain; bestD = h[k]; }
+            if (gain > bestN && h.length + gain <= dn2) { bestN = gain; bestD = h[k]; }
           }
         }
         if (bestD >= 0) return { type: 'playAction', seat: seat, card: bestD, target: -1 };

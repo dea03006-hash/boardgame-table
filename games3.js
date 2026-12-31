@@ -60,7 +60,9 @@
       var r = rnd || Math.random;
       var plan = seatPlan(cfg, 6, 4);
       var n = plan.n;
-      var typeCount = n <= 2 ? 6 : 8;
+      var rMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
+      var typeCount = rMode === 'speed' ? (n <= 2 ? 5 : 6) : (n <= 2 ? 6 : 8);
+      var loseCount = rMode === 'speed' ? 3 : 4;
       var deck = [];
       for (var t = 0; t < typeCount; t++) for (var k = 0; k < 8; k++) deck.push(t);
       deck = shuffle(deck, r);
@@ -69,12 +71,12 @@
       for (var d = 0; d < deck.length; d++) hands[d % n].push(deck[d]);
       hands.forEach(function (h) { h.sort(function (a, b) { return a - b; }); });
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, typeCount: typeCount,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: rMode, typeCount: typeCount, loseCount: loseCount,
         hands: hands, table: hands.map(function () { return []; }),
         turn: Math.floor(r() * n) % n, phase: 'pass', pending: null, lastReveal: null,
         log: [], notice: '', result: null, over: false
       };
-      st.log.push('🪳 벌레 포커 시작 — 같은 벌레 4장을 앞에 모으면 패배!');
+      st.log.push('🪳 벌레 포커 시작 — 같은 벌레 ' + loseCount + '장을 앞에 모으면 패배!');
       return st;
     }
     function finish(s, loser, reason) {
@@ -143,10 +145,11 @@
           ' · ' + (correct ? '정답!' : '오답!') + ' → ' + s.names[loser] + ' 님 앞에 놓임');
         s.pending = null;
         var cnt = {};
+        var lc2 = s.loseCount || 4;
         for (var i = 0; i < s.table[loser].length; i++) {
           var tt = s.table[loser][i];
           cnt[tt] = (cnt[tt] || 0) + 1;
-          if (cnt[tt] >= 4) { finish(s, loser, s.names[loser] + ' 님이 ' + BUGS[tt].emoji + ' ' + BUGS[tt].name + ' 4장을 모아 패배했어요!'); return s; }
+          if (cnt[tt] >= lc2) { finish(s, loser, s.names[loser] + ' 님이 ' + BUGS[tt].emoji + ' ' + BUGS[tt].name + ' ' + lc2 + '장을 모아 패배했어요!'); return s; }
         }
         s.turn = loser;
         s.phase = 'pass';
@@ -278,9 +281,10 @@
       }
       if (top == null) top = deck.pop();
       var td = cardOf(top);
+      var uMode = cfg.gameMode === 'classic' ? 'classic' : 'speed';
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, decks: decks,
-        stacking: cfg.stacking !== false,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, decks: decks, gameMode: uMode,
+        stacking: uMode === 'classic' ? false : cfg.stacking !== false,
         deck: deck, discard: [top], hands: hands, turn: Math.floor(r() * n) % n, dir: 1,
         color: td.c === 4 ? 0 : td.c, drawStack: 0, hasDrawn: false, drawnCard: null,
         unoPending: -1, unoDeclared: hands.map(function () { return false; }),
@@ -492,7 +496,7 @@
     function setupRound(st, r) {
       st.casinos = buildCasinos(r);
       for (var c = 0; c < 6; c++) st.casinos[c].counts = new Array(st.n).fill(0);
-      st.diceLeft = new Array(st.n).fill(DICE);
+      st.diceLeft = new Array(st.n).fill(st.diceCount || DICE);
       st.rolled = [];
       st.turn = st.starter;
       st.phase = 'roll';
@@ -504,10 +508,12 @@
       var r = rnd || Math.random;
       var plan = seatPlan(cfg, 6, 4);
       var n = plan.n;
+      var cMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
+      var diceN = cMode === 'speed' ? 6 : DICE;
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots,
-        round: 1, maxRounds: MAX_ROUNDS, starter: Math.floor(r() * n) % n, turn: 0,
-        diceLeft: new Array(n).fill(DICE), rolled: [], phase: 'roll',
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: cMode, diceCount: diceN,
+        round: 1, maxRounds: cMode === 'speed' ? 2 : MAX_ROUNDS, starter: Math.floor(r() * n) % n, turn: 0,
+        diceLeft: new Array(n).fill(diceN), rolled: [], phase: 'roll',
         casinos: [], money: new Array(n).fill(0), roundGain: new Array(n).fill(0),
         lastRound: null, log: [], notice: '', result: null, over: false
       };
@@ -663,7 +669,8 @@
       var r = rnd || Math.random;
       var plan = seatPlan(cfg, 4, 4);
       var n = plan.n;
-      var rackSize = n >= 4 ? 3 : 4;
+      var cdMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
+      var rackSize = cdMode === 'speed' ? (n >= 4 ? 2 : 3) : (n >= 4 ? 3 : 4);
       var joker = !!cfg.joker;
       var black = [], white = [];
       for (var i = 0; i < 12; i++) { black.push(i); white.push(12 + i); }
@@ -676,7 +683,7 @@
       all.forEach(function (id) { var t = tileOf(id); if (t.c === 'b') bp.push(id); else wp.push(id); });
       bp = shuffle(bp, r); wp = shuffle(wp, r);
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, joker: joker, rackSize: rackSize,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: cdMode, joker: joker, rackSize: rackSize,
         blackPile: bp, whitePile: wp, racks: racks, out: racks.map(function () { return false; }),
         turn: Math.floor(r() * n) % n, phase: 'draw', drawn: null, guessedRight: false,
         lastReveal: null, log: [], notice: '', result: null, over: false
@@ -1036,8 +1043,10 @@
       cfg = cfg || {};
       var plan = seatPlan(cfg, 2, 2);
       var n = plan.n;
+      var chMode = cfg.gameMode === 'speed' ? 'speed' : 'classic';
       var st = {
-        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots,
+        n: n, humanCount: plan.humanCount, names: plan.names, bots: plan.bots, gameMode: chMode,
+        captures: { w: 0, b: 0 }, captureTarget: 5,
         board: START.slice(), turn: 'w',
         castling: { wK: true, wQ: true, bK: true, bQ: true }, ep: -1,
         halfmove: 0, fullmove: 1, check: false, over: false, phase: 'play',
@@ -1112,6 +1121,15 @@
           s.result = { winner: null, winnerSeat: null, winners: [], reason: '스테일메이트 — 무승부' };
         }
       } else if (oppInCheck) san += '+';
+      /* 포획 수 기록 + ⚡ 스피드 체스: 상대 기물 5개를 먼저 잡으면 즉시 승리 (체크메이트도 승리) */
+      if (captured) {
+        s.captures = s.captures || { w: 0, b: 0 };
+        s.captures[color] = (s.captures[color] || 0) + 1;
+      }
+      if (!s.over && s.gameMode === 'speed' && (s.captures[color] || 0) >= (s.captureTarget || 5)) {
+        s.over = true; s.status = 'hunt';
+        s.result = { winner: color, winnerSeat: moverSeat, winners: [moverSeat], reason: '🎯 스피드 체스 — ' + (s.names[moverSeat] || '') + ' (' + (color === 'w' ? '백' : '흑') + ') 님이 기물 ' + (s.captureTarget || 5) + '개를 먼저 잡았어요!' };
+      }
       if (!s.over) {
         var key = posKey(s);
         s.posCounts = s.posCounts || {};
