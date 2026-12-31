@@ -1,0 +1,748 @@
+/* =====================================================================
+   PROTOCOL — online room vocabulary built on top of engine.js (BH).
+   Pure functions (no DOM, no storage): create/join/leave/ready/bots/
+   game select/start + applyAction(room, actorId, action) with turn &
+   role authorization, and nextBotStep(room) for the host bot driver.
+   Works in the browser (window.BH_ROOM) and in Node (module.exports).
+   ===================================================================== */
+(function (root) {
+  'use strict';
+
+  var MAX_PLAYERS = 10;
+  var CODE_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
+  var GAMES = {
+    gomoku:   { name: '오목',        min: 2, max: 2,  bots: true,  botTarget: 2 },
+    othello:  { name: '오셀로',      min: 2, max: 2,  bots: true,  botTarget: 2 },
+    yacht:    { name: '야추 주사위', min: 1, max: 10, bots: true,  botTarget: 2 },
+    gems:     { name: '보석 상인',   min: 2, max: 4,  bots: true,  botTarget: 4 },
+    liar:     { name: '라이어 게임', min: 3, max: 10, bots: false, botTarget: 0 },
+    werewolf: { name: '한밤의 늑대', min: 3, max: 10, bots: false, botTarget: 0 },
+    citadel:  { name: '성채의 도시', min: 1, max: 10, bots: true,  botTarget: 4 }
+  };
+  var GAME_KEYS = Object.keys(GAMES);
+
+  function E() { return root.BH; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function fail(error) { return { ok: false, error: error }; }
+  function ok(extra) { var o = { ok: true }; if (extra) for (var k in extra) o[k] = extra[k]; return o; }
+  function nowMs(opts) { return (opts && opts.now) || Date.now(); }
+
+  /* ---------------- ids & codes ---------------- */
+  function rndStr(n, alphabet, rnd) {
+    var r = rnd || Math.random, out = '';
+    for (var i = 0; i < n; i++) out += alphabet.charAt(Math.floor(r() * alphabet.length));
+    return out;
+  }
+  function genCode(rnd, len) {
+    return rndStr(len || 4, CODE_ALPHA, rnd);
+  }
+  function normCode(code) {
+    return String(code == null ? '' : code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  }
+  function validCode(code) {
+    if (!/^[A-Z2-9]{4,6}$/.test(code)) return false;
+    for (var i = 0; i < code.length; i++) if (CODE_ALPHA.indexOf(code.charAt(i)) < 0) return false;
+    return true;
+  }
+  function newId(prefix, rnd) {
+    return (prefix || 'p') + '_' + Date.now().toString(36) + rndStr(5, 'abcdefghijklmnopqrstuvwxyz0123456789', rnd);
+  }
+  function newToken(rnd) {
+    return 'tk_' + rndStr(22, 'abcdefghijklmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', rnd);
+  }
+  function cleanName(name) {
+    return String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 12);
+  }
+
+  /* ---------------- lookup ---------------- */
+  function idxOf(room, playerId) {
+    for (var i = 0; i < room.players.length; i++) if (room.players[i].id === playerId) return i;
+    return -1;
+  }
+  function playerOf(room, playerId) {
+    var i = idxOf(room, playerId);
+    return i >= 0 ? room.players[i] : null;
+  }
+  function findByToken(room, token) {
+    if (!room || !token) return null;
+    for (var i = 0; i < room.players.length; i++) {
+      var p = room.players[i];
+      if (!p.bot && p.token && p.token === token) return p;
+    }
+    return null;
+  }
+  function isHost(room, playerId) { return !!room && room.hostId === playerId; }
+
+  /* ---------------- defaults ---------------- */
+  function defaultSetup(gameKey, n) {
+    var B = E();
+    if (gameKey === 'liar') {
+      return { liarCount: B.Liar.liarCountFor(Math.max(3, n)), foolMode: false, topic: 'random', timerSec: 180 };
+    }
+    if (gameKey === 'werewolf') {
+      return { counts: B.Werewolf.recommendRoles(Math.max(3, Math.min(10, n))), timerSec: 300 };
+    }
+    if (gameKey === 'citadel') {
+      var fill = n < 4;
+      return { fillBots: fill, extension: false, target: B.Citadel.defaultTarget(n, { fillBots: fill }) };
+    }
+    return {};
+  }
+  // keep auto-sized setup fields in step with the roster while in the lobby
+  function syncSetup(room) {
+    var n = room.players.length;
+    if (!room.gameKey) return;
+    if (room.gameKey === 'liar') {
+      room.setup.liarCount = E().Liar.liarCountFor(Math.max(3, n));
+      if (n < 7) room.setup.liarCount = 1;
+    } else if (room.gameKey === 'werewolf') {
+      room.setup.counts = E().Werewolf.recommendRoles(Math.max(3, Math.min(10, Math.max(3, n))));
+    }
+  }
+  function touch(room, now) {
+    room.rev = (room.rev || 0) + 1;
+    room.updatedAt = now || Date.now();
+    return room;
+  }
+
+  /* ---------------- room creation / membership ---------------- */
+  function createRoom(opts) {
+    opts = opts || {};
+    var now = nowMs(opts);
+    var code = normCode(opts.code);
+    var name = cleanName(opts.name) || '방장';
+    return {
+      v: 1, code: code, createdAt: now, updatedAt: now, rev: 0,
+      hostId: opts.id, status: 'lobby', gameKey: null, setup: {},
+      players: [{ id: opts.id, name: name, token: opts.token, bot: false, ready: false, joinedAt: now }],
+      state: null, seatNames: null, seatBots: null, seatCount: 0, lastEvent: null
+    };
+  }
+
+  function joinRoom(room, opts) {
+    opts = opts || {};
+    var now = nowMs(opts);
+    if (!room) return fail('방을 찾을 수 없어요. 방 코드를 확인해 주세요.');
+    // rejoin by device token (works anytime, even mid-game)
+    var existing = findByToken(room, opts.token);
+    if (existing) {
+      var out0 = clone(room);
+      var p0 = playerOf(out0, existing.id);
+      p0.left = false; p0.lastSeen = now;
+      var nm = cleanName(opts.name);
+      if (nm) p0.name = nm;
+      touch(out0, now);
+      return ok({ room: out0, player: { id: p0.id, token: p0.token }, rejoined: true });
+    }
+    if (room.status !== 'lobby') return fail('이미 게임이 시작된 방이에요. 방장이 새 게임을 열면 들어올 수 있어요.');
+    if (room.players.length >= MAX_PLAYERS) return fail('방이 가득 찼어요 (최대 ' + MAX_PLAYERS + '명).');
+    var name = cleanName(opts.name);
+    if (!name) return fail('닉네임을 입력해 주세요.');
+    var out = clone(room);
+    out.players.push({ id: opts.id, name: name, token: opts.token, bot: false, ready: false, joinedAt: now });
+    if (out.gameKey && GAMES[out.gameKey]) {
+      // keep the roster inside the chosen game's cap by trimming trailing bots
+      var g = GAMES[out.gameKey];
+      while (out.players.length > g.max) {
+        var bi = -1;
+        for (var i = out.players.length - 1; i >= 1; i--) if (out.players[i].bot) { bi = i; break; }
+        if (bi < 0) break;
+        out.players.splice(bi, 1);
+      }
+    }
+    syncSetup(out);
+    touch(out, now);
+    return ok({ room: out, player: { id: opts.id, token: opts.token }, rejoined: false });
+  }
+
+  function leaveRoom(room, playerId, opts) {
+    var i = idxOf(room, playerId);
+    if (i < 0) return ok({ room: room });
+    var now = nowMs(opts);
+    var out = clone(room);
+    if (out.status === 'lobby') {
+      out.players.splice(i, 1);
+      var humans = out.players.filter(function (p) { return !p.bot; });
+      if (!humans.length) return ok({ remove: true });
+      if (out.hostId === playerId) out.hostId = humans[0].id;
+      syncSetup(out);
+    } else {
+      out.players[i].left = true; out.players[i].ready = false;
+      var active = out.players.filter(function (p) { return !p.bot && !p.left; });
+      if (!active.length) return ok({ remove: true });
+      if (out.hostId === playerId) out.hostId = active[0].id;
+    }
+    touch(out, now);
+    return ok({ room: out });
+  }
+
+  function setReady(room, playerId, ready, opts) {
+    if (room.status !== 'lobby') return fail('대기실에서만 준비를 바꿀 수 있어요.');
+    var p = playerOf(room, playerId);
+    if (!p) return fail('플레이어를 찾을 수 없어요.');
+    if (p.bot) return fail('봇은 자동으로 준비돼요.');
+    var out = clone(room);
+    playerOf(out, playerId).ready = !!ready;
+    touch(out, nowMs(opts));
+    return ok({ room: out });
+  }
+
+  /* ---------------- lobby: bots & game selection ---------------- */
+  function addOneBot(out, now) {
+    var count = out.players.filter(function (p) { return p.bot; }).length + 1;
+    out.players.push({ id: newId('bot'), name: '🤖 봇 ' + count, token: null, bot: true, ready: true, joinedAt: now });
+  }
+  function addBot(room, playerId, opts) {
+    if (room.status !== 'lobby') return fail('대기실에서만 봇을 넣을 수 있어요.');
+    if (!isHost(room, playerId)) return fail('방장만 봇을 넣을 수 있어요.');
+    if (room.players.length >= MAX_PLAYERS) return fail('이미 정원(10명)이에요.');
+    if (room.gameKey) {
+      var g = GAMES[room.gameKey];
+      if (!g.bots) return fail(g.name + '은(는) AI 봇과 할 수 없어요.');
+      if (room.players.length >= g.max) return fail(g.name + '은(는) 최대 ' + g.max + '명까지예요.');
+    }
+    var out = clone(room);
+    addOneBot(out, nowMs(opts));
+    syncSetup(out);
+    touch(out, nowMs(opts));
+    return ok({ room: out });
+  }
+  function fillBots(room, playerId, opts) {
+    if (room.status !== 'lobby') return fail('대기실에서만 봇을 채울 수 있어요.');
+    if (!isHost(room, playerId)) return fail('방장만 봇을 채울 수 있어요.');
+    if (!room.gameKey) return fail('게임을 먼저 골라 주세요.');
+    var g = GAMES[room.gameKey];
+    if (!g.bots) return fail(g.name + '은(는) AI 봇이 없어요.');
+    var target = Math.min(g.max, g.botTarget);
+    var add = room.players.length < target ? target - room.players.length : (room.players.length < g.max ? 1 : 0);
+    if (add <= 0) return fail('이미 정원이에요.');
+    var out = clone(room), now = nowMs(opts);
+    for (var i = 0; i < add && out.players.length < g.max; i++) addOneBot(out, now);
+    syncSetup(out);
+    touch(out, now);
+    return ok({ room: out, added: add });
+  }
+  function removeBot(room, playerId, botId, opts) {
+    if (room.status !== 'lobby') return fail('대기실에서만 봇을 뺄 수 있어요.');
+    if (!isHost(room, playerId)) return fail('방장만 봇을 뺄 수 있어요.');
+    var i = idxOf(room, botId);
+    if (i < 0 || !room.players[i].bot) return fail('봇을 찾을 수 없어요.');
+    var out = clone(room);
+    out.players.splice(i, 1);
+    syncSetup(out);
+    touch(out, nowMs(opts));
+    return ok({ room: out });
+  }
+  function setGame(room, playerId, gameKey, opts) {
+    if (room.status !== 'lobby') return fail('대기실에서만 게임을 바꿀 수 있어요.');
+    if (!isHost(room, playerId)) return fail('방장만 게임을 고를 수 있어요.');
+    if (!GAMES[gameKey]) return fail('없는 게임이에요.');
+    var g = GAMES[gameKey];
+    var out = clone(room);
+    while (out.players.length > g.max) {
+      var bi = -1;
+      for (var i = out.players.length - 1; i >= 1; i--) if (out.players[i].bot) { bi = i; break; }
+      if (bi < 0) break;
+      out.players.splice(bi, 1);
+    }
+    if (out.players.length > g.max) return fail(g.name + '은(는) 최대 ' + g.max + '명까지예요. 인원을 줄여 주세요.');
+    out.gameKey = gameKey;
+    out.setup = defaultSetup(gameKey, out.players.length);
+    syncSetup(out);
+    touch(out, nowMs(opts));
+    return ok({ room: out });
+  }
+  function updateSetup(room, playerId, patch, opts) {
+    if (room.status !== 'lobby') return fail('대기실에서만 세팅을 바꿀 수 있어요.');
+    if (!isHost(room, playerId)) return fail('방장만 세팅을 바꿀 수 있어요.');
+    if (!room.gameKey) return fail('게임을 먼저 골라 주세요.');
+    var B = E(), out = clone(room), st = out.setup || {}, key = out.gameKey;
+    patch = patch || {};
+    if (key === 'liar') {
+      if (patch.liarCount != null) {
+        var lc = Number(patch.liarCount);
+        if (lc !== 1 && lc !== 2) return fail('라이어는 1명 또는 2명이에요.');
+        if (lc === 2 && out.players.length < 7) return fail('라이어 2명은 7인 이상부터 가능해요.');
+        st.liarCount = lc;
+      }
+      if (patch.foolMode != null) st.foolMode = !!patch.foolMode;
+      if (patch.topic != null) {
+        var good = patch.topic === 'random' || B.Liar.PACKS.some(function (p) { return p.id === patch.topic; });
+        if (!good) return fail('없는 주제팩이에요.');
+        st.topic = patch.topic;
+      }
+      if (patch.timerSec != null) {
+        var ts = Number(patch.timerSec);
+        if ([120, 180, 300].indexOf(ts) < 0) return fail('타이머는 2·3·5분 중에 고를 수 있어요.');
+        st.timerSec = ts;
+      }
+    } else if (key === 'werewolf') {
+      if (patch.counts != null) {
+        if (typeof patch.counts !== 'object') return fail('역할 구성이 잘못됐어요.');
+        var counts = {};
+        var total = 0;
+        for (var k in B.Werewolf.ROLES) {
+          var v = Math.max(0, Math.min(12, parseInt(patch.counts[k], 10) || 0));
+          counts[k] = v; total += v;
+        }
+        if (total > 20) return fail('카드가 너무 많아요.');
+        st.counts = counts;
+      }
+      if (patch.timerSec != null) {
+        var ts2 = Number(patch.timerSec);
+        if ([180, 300].indexOf(ts2) < 0) return fail('타이머는 3·5분 중에 고를 수 있어요.');
+        st.timerSec = ts2;
+      }
+    } else if (key === 'citadel') {
+      if (patch.target != null) {
+        var t = Number(patch.target);
+        if ([6, 7, 8].indexOf(t) < 0) return fail('목표 구역은 6·7·8채 중에 고를 수 있어요.');
+        st.target = t;
+      }
+      if (patch.extension != null) st.extension = !!patch.extension;
+      if (patch.fillBots != null) {
+        st.fillBots = !!patch.fillBots;
+        if (patch.target == null) st.target = B.Citadel.defaultTarget(out.players.length, { fillBots: st.fillBots });
+      }
+    }
+    out.setup = st;
+    touch(out, nowMs(opts));
+    return ok({ room: out });
+  }
+
+  /* ---------------- start game ---------------- */
+  function startGame(room, actorId, rng) {
+    var B = E();
+    if (room.status !== 'lobby') return fail('이미 게임이 진행 중이에요.');
+    if (!isHost(room, actorId)) return fail('방장만 게임을 시작할 수 있어요.');
+    var key = room.gameKey;
+    if (!key || !GAMES[key]) return fail('방장이 게임을 먼저 골라 주세요.');
+    var g = GAMES[key], ps = room.players;
+    if (ps.length < g.min) return fail(g.name + '은(는) 최소 ' + g.min + '명이 필요해요. AI 봇을 채워 보세요.');
+    if (ps.length > g.max) return fail(g.name + '은(는) 최대 ' + g.max + '명까지예요. (현재 ' + ps.length + '명)');
+    if (ps.some(function (p) { return !p.bot && p.id !== room.hostId && !p.ready; })) return fail('아직 준비 완료하지 않은 참가자가 있어요.');
+    var names = ps.map(function (p, i) { return cleanName(p.name) || ('플레이어' + (i + 1)); });
+    var bots = ps.map(function (p) { return !!p.bot; });
+    var st = null, r = rng || Math.random, setup = room.setup || {};
+    try {
+      if (key === 'gomoku') st = B.Gomoku.createState({ players: ps.length });
+      else if (key === 'othello') st = B.Othello.createState({ players: ps.length });
+      else if (key === 'yacht') st = B.Yacht.createState({ players: ps.length, names: names });
+      else if (key === 'gems') st = B.Gems.createState({ players: ps.length, names: names, bots: bots.slice(), rng: r });
+      else if (key === 'liar') {
+        st = B.Liar.createState({
+          players: ps.length, names: names, liarCount: setup.liarCount,
+          foolMode: !!setup.foolMode, topic: setup.topic || 'random', timerSec: setup.timerSec || 180
+        }, r);
+      } else if (key === 'werewolf') {
+        var counts = setup.counts ? clone(setup.counts) : B.Werewolf.recommendRoles(ps.length);
+        var verr = B.Werewolf.validateCounts(ps.length, counts);
+        if (verr) return fail('역할 구성이 인원과 맞지 않아요 — ' + verr);
+        st = B.Werewolf.createState({ players: ps.length, names: names, counts: counts, timerSec: setup.timerSec || 300 }, r);
+      } else if (key === 'citadel') {
+        st = B.Citadel.createState({
+          players: ps.length, names: names, fillBots: setup.fillBots !== false,
+          extension: !!setup.extension, target: setup.target || 7
+        }, r);
+      }
+    } catch (e) {
+      return fail('게임 세팅 중 오류: ' + e.message);
+    }
+    if (!st) return fail('게임을 시작하지 못했어요.');
+    var out = clone(room);
+    out.status = 'playing';
+    out.state = st;
+    out.seatCount = st.n;
+    out.seatNames = st.names ? st.names.slice() : names.slice();
+    var sBots = new Array(st.n).fill(false);
+    for (var i = 0; i < st.n; i++) {
+      var roomBot = ps[i] ? !!ps[i].bot : false;
+      var engBot = (st.bots && st.bots.length > i) ? !!st.bots[i] : false;
+      sBots[i] = roomBot || engBot;
+    }
+    if (key === 'gems') for (i = 0; i < st.n; i++) sBots[i] = !!st.players[i].bot;
+    out.seatBots = sBots;
+    out.lastEvent = { t: 'start', by: actorId, at: Date.now() };
+    touch(out, Date.now());
+    return ok({ room: out });
+  }
+
+  /* ---------------- authorization helpers ---------------- */
+  function actorSeat(room, state, actorId) {
+    if (typeof actorId === 'string' && actorId.indexOf('botseat:') === 0) {
+      var s = parseInt(actorId.slice(8), 10);
+      return (state && s >= 0 && s < state.n) ? s : -1;
+    }
+    return idxOf(room, actorId);
+  }
+
+  /* ---------------- applyAction ---------------- */
+  function applyAction(room, actorId, act, rng) {
+    var B = E();
+    if (!room) return fail('방이 없어요.');
+    if (!act || typeof act.type !== 'string') return fail('잘못된 요청이에요.');
+    if (act.type === '__restart') return restartToLobby(room, actorId);
+    if (act.type === '__again') return again(room, actorId, rng);
+    if (room.status !== 'playing' || !room.state) return fail('게임이 진행 중이 아니에요.');
+    var state = room.state, key = room.gameKey;
+    var seat = actorSeat(room, state, actorId);
+    if (seat < 0) return fail('플레이어를 찾을 수 없어요.');
+    var synth = typeof actorId === 'string' && actorId.indexOf('botseat:') === 0;
+    var seatBot = !!(room.seatBots && room.seatBots[seat]);
+    if (synth && !seatBot) return fail('봇 좌석이 아니에요.');
+    var ns = null, msg = null, host = isHost(room, actorId);
+    var numInt = function (v) { var n = Number(v); return (typeof v !== 'boolean' && v !== null && v !== '' && Number.isInteger(n)) ? n : NaN; };
+
+    /* ---------- 오목 ---------- */
+    if (key === 'gomoku') {
+      var G = B.Gomoku;
+      if (act.type === 'place') {
+        if (state.over) return fail('이미 끝난 판이에요.');
+        if (state.turn - 1 !== seat) return fail('내 차례가 아니에요.');
+        var r = numInt(act.r), c = numInt(act.c);
+        if (!(r >= 0 && r < G.SIZE && c >= 0 && c < G.SIZE)) return fail('판 밖이에요.');
+        ns = G.dispatch(state, { type: 'place', r: r, c: c });
+        if (ns.moves.length === state.moves.length) return fail('이미 돌이 있거나 둘 수 없는 자리예요.');
+      } else if (act.type === 'undo') {
+        if (state.over) return fail('이미 끝난 판이에요.');
+        if (state.undoLeft <= 0 || !state.moves.length) return fail('무르기를 이미 다 썼어요.');
+        if (state.moves[state.moves.length - 1].p !== seat + 1) return fail('내가 마지막으로 둔 돌만 무를 수 있어요.');
+        ns = G.dispatch(state, { type: 'undo' });
+        if (ns.undoLeft === state.undoLeft) return fail('무를 수 없어요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 오셀로 ---------- */
+    else if (key === 'othello') {
+      var O = B.Othello;
+      if (act.type === 'place') {
+        if (state.over) return fail('이미 끝난 판이에요.');
+        if (state.turn - 1 !== seat) return fail('내 차례가 아니에요.');
+        var r2 = numInt(act.r), c2 = numInt(act.c);
+        if (!(r2 >= 0 && r2 < 8 && c2 >= 0 && c2 < 8)) return fail('판 밖이에요.');
+        ns = O.dispatch(state, { type: 'place', r: r2, c: c2 });
+        if (ns.moveNo === state.moveNo) return fail('뒤집을 수 있는 자리가 아니에요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 야추 주사위 ---------- */
+    else if (key === 'yacht') {
+      var Y = B.Yacht;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (state.turn !== seat) return fail('내 차례가 아니에요.');
+      if (act.type === 'roll') {
+        if (state.rollsUsed >= 3) return fail('이미 3번 굴렸어요. 점수 칸을 골라 주세요.');
+        ns = Y.dispatch(state, { type: 'roll' }); // dice are always rolled by the acting client/host
+      } else if (act.type === 'hold') {
+        var hi = numInt(act.i);
+        if (!(hi >= 0 && hi < 5)) return fail('잘못된 주사위예요.');
+        ns = Y.dispatch(state, { type: 'hold', i: hi });
+        if (ns.holds[hi] === state.holds[hi]) return fail('지금은 주사위를 고정할 수 없어요.');
+      } else if (act.type === 'setHolds') {
+        if (!act.holds || act.holds.length !== 5) return fail('잘못된 주사위 선택이에요.');
+        ns = Y.dispatch(state, { type: 'setHolds', holds: [0, 1, 2, 3, 4].map(function (i) { return !!act.holds[i]; }) });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('지금은 주사위를 고정할 수 없어요.');
+      } else if (act.type === 'score') {
+        var validCat = Y.CATS.some(function (c) { return c.id === act.cat; });
+        if (!validCat) return fail('없는 칸이에요.');
+        ns = Y.dispatch(state, { type: 'score', cat: act.cat });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('이미 채운 칸이거나 아직 굴리지 않았어요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 보석 상인 ---------- */
+    else if (key === 'gems') {
+      var GM = B.Gems;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (state.turn !== seat) return fail('내 차례가 아니에요.');
+      if (['take3', 'take2', 'reserve', 'buy', 'pass'].indexOf(act.type) < 0) return fail('알 수 없는 동작이에요.');
+      var clean = { type: act.type };
+      if (act.type === 'take3') clean.colors = Array.isArray(act.colors) ? act.colors.slice(0, 3).map(Number) : [];
+      if (act.type === 'take2') clean.color = Number(act.color);
+      if (act.type === 'reserve' || act.type === 'buy') {
+        var src = act.source || {};
+        if (src.type === 'face') clean.source = { type: 'face', level: Number(src.level), cardId: Number(src.cardId) };
+        else if (src.type === 'deck') clean.source = { type: 'deck', level: Number(src.level) };
+        else if (src.type === 'reserved') clean.source = { type: 'reserved', cardId: Number(src.cardId) };
+        else return fail('잘못된 카드 선택이에요.');
+      }
+      ns = GM.dispatch(state, clean);
+      if (JSON.stringify(ns) === JSON.stringify(state)) return fail('지금은 할 수 없는 행동이에요.');
+    }
+
+    /* ---------- 라이어 게임 ---------- */
+    else if (key === 'liar') {
+      var L = B.Liar;
+      if (act.type === 'revealNext') {
+        if (state.phase !== 'reveal') return fail('지금은 제시어 확인 단계가 아니에요.');
+        if (state.revealIdx !== seat) return fail('지금은 ' + state.names[state.revealIdx] + ' 님 차례예요.');
+        ns = L.dispatch(state, { type: 'revealNext' });
+        if (ns.revealIdx === state.revealIdx && ns.phase === state.phase) return fail('잠시 후 다시 시도해 주세요.');
+      } else if (act.type === 'toVote') {
+        if (state.phase !== 'discuss') return fail('지금은 토론 단계가 아니에요.');
+        if (!host) return fail('방장만 투표를 시작할 수 있어요.');
+        ns = L.dispatch(state, { type: 'toVote' });
+      } else if (act.type === 'vote') {
+        if (state.phase !== 'vote') return fail('지금은 투표 단계가 아니에요.');
+        if (state.voteIdx !== seat) return fail('지금은 ' + state.names[state.voteIdx] + ' 님 차례예요.');
+        var t = numInt(act.target);
+        if (!(t >= 0 && t < state.n) || t === seat) return fail('본인은 지목할 수 없어요.');
+        if (state.voteRound > 0 && state.tied.indexOf(t) < 0) return fail('동점 후보 중에서만 고를 수 있어요.');
+        ns = L.dispatch(state, { type: 'vote', target: t });
+        if (ns.voteIdx === state.voteIdx && ns.phase === state.phase && ns.voteRound === state.voteRound) return fail('투표하지 못했어요.');
+      } else if (act.type === 'guess') {
+        if (state.phase !== 'guess') return fail('지금은 추측 단계가 아니에요.');
+        if (state.guessIdx !== seat) return fail('라이어로 지목된 사람만 추측할 수 있어요.');
+        var txt = String(act.text == null ? '' : act.text).trim().slice(0, 20);
+        if (!txt) return fail('제시어를 입력해 주세요.');
+        ns = L.dispatch(state, { type: 'guess', text: txt });
+      } else if (act.type === 'nextRound') {
+        if (state.phase !== 'result') return fail('아직 결과 화면이 아니에요.');
+        if (!host) return fail('방장만 다음 라운드를 시작할 수 있어요.');
+        ns = L.dispatch(state, { type: 'nextRound' }, rng || Math.random);
+        if (ns.round === state.round) return fail('다음 라운드를 시작할 수 없어요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 한밤의 늑대 ---------- */
+    else if (key === 'werewolf') {
+      var W = B.Werewolf;
+      var step = state.phase === 'night' ? state.steps[state.stepIdx] : null;
+      var needStep = function (role) {
+        if (state.phase !== 'night') return '지금은 밤 단계가 아니에요.';
+        if (step !== role) return '지금은 ' + (W.ROLES[step] ? W.ROLES[step].name : step) + ' 차례예요.';
+        if (W.holderOf(state, role) !== seat) return '해당 역할만 행동할 수 있어요.';
+        return null;
+      };
+      if (act.type === 'dealNext') {
+        if (state.phase !== 'deal') return fail('지금은 카드 확인 단계가 아니에요.');
+        if (state.dealIdx !== seat) return fail('지금은 ' + state.names[state.dealIdx] + ' 님 차례예요.');
+        ns = W.dispatch(state, { type: 'dealNext' });
+        if (ns.dealIdx === state.dealIdx && ns.phase === state.phase) return fail('잠시 후 다시 시도해 주세요.');
+      } else if (act.type === 'clearPeek') {
+        if (!state.lastPeek) return fail('확인할 내용이 없어요.');
+        if (!(state._peekFor === seat || host)) return fail('직접 확인한 사람만 닫을 수 있어요.');
+        ns = W.dispatch(state, { type: 'clearPeek' });
+      } else if (act.type === 'nightLook') {
+        if (state.phase !== 'night' || (step !== 'wolf' && step !== 'minion')) return fail('지금은 동료 확인 단계가 아니에요.');
+        if (state.hands[seat] !== step) return fail('해당 역할만 확인할 수 있어요.');
+        ns = W.dispatch(state, { type: 'nightLook' });
+        if (!ns.lastPeek) return fail('확인할 내용이 없어요.');
+      } else if (act.type === 'seerPlayer' || act.type === 'seerCenter') {
+        var e1 = needStep('seer'); if (e1) return fail(e1);
+        if (act.type === 'seerPlayer') {
+          var st1 = numInt(act.target);
+          if (!(st1 >= 0 && st1 < state.n)) return fail('엿볼 대상을 골라 주세요.');
+          ns = W.dispatch(state, { type: 'seerPlayer', target: st1 });
+        } else ns = W.dispatch(state, { type: 'seerCenter' });
+        if (ns.stepIdx === state.stepIdx) return fail('엿보지 못했어요.');
+      } else if (act.type === 'robberSwap') {
+        var e2 = needStep('robber'); if (e2) return fail(e2);
+        var rt = numInt(act.target);
+        if (!(rt >= 0 && rt < state.n) || rt === seat) return fail('본인과는 맞바꿀 수 없어요.');
+        ns = W.dispatch(state, { type: 'robberSwap', target: rt });
+        if (ns.stepIdx === state.stepIdx) return fail('맞바꾸지 못했어요.');
+      } else if (act.type === 'troubleSwap') {
+        var e3 = needStep('troublemaker'); if (e3) return fail(e3);
+        var ta = numInt(act.a), tb = numInt(act.b);
+        if (!(ta >= 0 && ta < state.n && tb >= 0 && tb < state.n) || ta === tb || ta === seat || tb === seat) return fail('서로 다른 두 명을 골라 주세요 (본인 제외).');
+        ns = W.dispatch(state, { type: 'troubleSwap', a: ta, b: tb });
+        if (ns.stepIdx === state.stepIdx) return fail('맞바꾸지 못했어요.');
+      } else if (act.type === 'insomniacLook') {
+        var e4 = needStep('insomniac'); if (e4) return fail(e4);
+        ns = W.dispatch(state, { type: 'insomniacLook' });
+        if (ns.stepIdx === state.stepIdx) return fail('확인하지 못했어요.');
+      } else if (act.type === 'nightNext') {
+        if (state.phase !== 'night') return fail('지금은 밤 단계가 아니에요.');
+        var holder = W.holderOf(state, step);
+        var isHolder = (step === 'wolf' || step === 'minion') ? state.hands[seat] === step : holder === seat;
+        if (!(host || (holder >= 0 && isHolder))) return fail('지금은 차례인 역할만 넘길 수 있어요.');
+        ns = W.dispatch(state, { type: 'nightNext' });
+        if (ns.stepIdx === state.stepIdx && ns.phase === state.phase) return fail('넘길 수 없어요.');
+      } else if (act.type === 'toVote') {
+        if (state.phase !== 'day') return fail('지금은 낮 토론 단계가 아니에요.');
+        if (!host) return fail('방장만 투표를 시작할 수 있어요.');
+        ns = W.dispatch(state, { type: 'toVote' });
+      } else if (act.type === 'vote') {
+        if (state.phase !== 'vote') return fail('지금은 투표 단계가 아니에요.');
+        if (state.voteIdx !== seat) return fail('지금은 ' + state.names[state.voteIdx] + ' 님 차례예요.');
+        var vt = numInt(act.target);
+        if (!(vt >= 0 && vt < state.n) || vt === seat) return fail('본인은 투표할 수 없어요.');
+        ns = W.dispatch(state, { type: 'vote', target: vt });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('투표하지 못했어요.');
+      } else return fail('알 수 없는 동작이에요.');
+      if (ns) {
+        // remember who is allowed to read this peek result (private!)
+        ns._peekFor = ns.lastPeek ? (act.type === 'nightNext' ? (state._peekFor == null ? -1 : state._peekFor) : seat) : -1;
+      }
+    }
+
+    /* ---------- 성채의 도시 ---------- */
+    else if (key === 'citadel') {
+      var C = B.Citadel;
+      if (act.type === 'draftPick') {
+        if (state.phase !== 'draft' || !state.draft) return fail('지금은 드래프트 단계가 아니에요.');
+        var d = state.draft, picker = d.order[d.pickIdx];
+        if (picker !== seat) return fail('지금은 ' + state.names[picker] + ' 님의 드래프트 차례예요.');
+        var role = numInt(act.role);
+        if (d.pool.indexOf(role) < 0) return fail('남아 있지 않은 역할이에요.');
+        ns = C.dispatch(state, { type: 'draftPick', role: role });
+        if (ns.draft && ns.draft.pickIdx === d.pickIdx && ns.phase === state.phase) return fail('고르지 못했어요.');
+      } else if (act.type === 'claim') {
+        if (state.phase !== 'call') return fail('지금은 역할 차례가 아니에요.');
+        if (state.callRole === state.killedRole) return fail('이번 라운드에는 응답이 없어요.');
+        if (state.roles[state.callRole] !== seat) return fail('이 역할을 가진 사람만 차례를 시작할 수 있어요.');
+        ns = C.dispatch(state, { type: 'claim' });
+        if (ns.phase !== 'act') return fail('차례를 시작할 수 없어요.');
+      } else if (act.type === 'noClaim') {
+        if (state.phase !== 'call') return fail('지금은 역할 차례가 아니에요.');
+        var cr = state.callRole, ch = state.roles[cr];
+        if (!(cr === state.killedRole || ch < 0 || host)) return fail('역할을 가진 사람이 차례를 시작하거나 방장이 넘겨야 해요.');
+        ns = C.dispatch(state, { type: 'noClaim' });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('넘길 수 없어요.');
+      } else {
+        if (state.phase !== 'act') return fail('지금은 행동할 시간이 아니에요.');
+        if (state.actor !== seat) return fail('내 차례가 아니에요.');
+        var ACTS = { chooseCard: 1, takeGold: 1, takeCards: 1, alchemist: 1, assassinKill: 1, thiefSteal: 1, magicianSwap: 1, nobleCollect: 1, build: 1, destroy: 1, endTurn: 1 };
+        if (!ACTS[act.type]) return fail('알 수 없는 동작이에요.');
+        var a2 = { type: act.type };
+        if (act.type === 'chooseCard' || act.type === 'build') a2.cardId = numInt(act.cardId);
+        if (act.type === 'assassinKill' || act.type === 'thiefSteal') a2.role = numInt(act.role);
+        if (act.type === 'magicianSwap' || act.type === 'nobleCollect') a2.target = numInt(act.target);
+        if (act.type === 'destroy') { a2.target = numInt(act.target); a2.cardId = numInt(act.cardId); }
+        ns = C.dispatch(state, a2);
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail(ns.notice || '지금은 할 수 없는 행동이에요.');
+      }
+    } else return fail('알 수 없는 게임이에요.');
+
+    if (!ns) return fail(msg || '할 수 없는 동작이에요.');
+    if (JSON.stringify(ns) === JSON.stringify(state)) return fail(msg || '상태가 바뀌지 않았어요.');
+    var out = clone(room);
+    out.state = ns;
+    out.lastEvent = { t: 'act', by: seat, type: act.type, at: Date.now() };
+    touch(out, Date.now());
+    return ok({ room: out });
+  }
+
+  /* ---------------- room-level host actions ---------------- */
+  function restartToLobby(room, actorId) {
+    if (!isHost(room, actorId)) return fail('방장만 새 게임을 준비할 수 있어요.');
+    var out = clone(room);
+    out.status = 'lobby'; out.state = null; out.seatNames = null; out.seatBots = null; out.seatCount = 0;
+    out.players.forEach(function (p) { if (!p.bot) p.ready = false; });
+    out.lastEvent = { t: 'restart', by: actorId, at: Date.now() };
+    touch(out, Date.now());
+    return ok({ room: out });
+  }
+  function again(room, actorId, rng) {
+    if (!isHost(room, actorId)) return fail('방장만 다시 시작할 수 있어요.');
+    if (room.status !== 'playing') return fail('진행 중인 게임이 없어요.');
+    var tmp = clone(room);
+    tmp.status = 'lobby'; tmp.state = null;
+    return startGame(tmp, actorId, rng);
+  }
+
+  /* ---------------- bot driver (host tab) ---------------- */
+  function nextBotStep(room) {
+    if (!room || room.status !== 'playing' || !room.state) return null;
+    var B = E(), s = room.state, key = room.gameKey, bots = room.seatBots || [];
+    var seatBot = function (i) { return !!bots[i]; };
+    var actorFor = function (seat) {
+      var p = room.players[seat];
+      if (p && p.bot) return p.id;
+      return 'botseat:' + seat;
+    };
+    if (key === 'gomoku') {
+      if (s.over) return null;
+      var gs = s.turn - 1; if (!seatBot(gs)) return null;
+      var mv = B.Gomoku.aiChoose(s); if (!mv) return null;
+      return { actorId: actorFor(gs), action: { type: 'place', r: mv.r, c: mv.c } };
+    }
+    if (key === 'othello') {
+      if (s.over) return null;
+      var os = s.turn - 1; if (!seatBot(os)) return null;
+      var mv2 = B.Othello.aiChoose(s); if (!mv2) return null;
+      return { actorId: actorFor(os), action: { type: 'place', r: mv2.r, c: mv2.c } };
+    }
+    if (key === 'yacht') {
+      if (s.over) return null;
+      var ys = s.turn; if (!seatBot(ys)) return null;
+      if (s.rollsUsed === 0) return { actorId: actorFor(ys), action: { type: 'roll' } };
+      if (s.rollsUsed < 3) {
+        var holds = B.Yacht.botChooseHolds(s);
+        var same = holds.every(function (v, i) { return !!v === !!s.holds[i]; });
+        if (!same) return { actorId: actorFor(ys), action: { type: 'setHolds', holds: holds } };
+        return { actorId: actorFor(ys), action: { type: 'roll' } };
+      }
+      var cat = B.Yacht.botChooseCat(s);
+      if (!cat) return null;
+      return { actorId: actorFor(ys), action: { type: 'score', cat: cat } };
+    }
+    if (key === 'gems') {
+      if (s.over) return null;
+      var ms = s.turn; if (!seatBot(ms)) return null;
+      return { actorId: actorFor(ms), action: B.Gems.botAction(s) };
+    }
+    if (key === 'citadel') {
+      if (s.phase === 'result' || s.over) return null;
+      if (s.phase === 'draft' && s.draft && !s.draft.done) {
+        var pk = s.draft.order[s.draft.pickIdx];
+        if (seatBot(pk)) return { actorId: actorFor(pk), action: { type: 'draftPick', role: B.Citadel.botDraftPick(s) } };
+        return null;
+      }
+      if (s.phase === 'call') {
+        var cr = s.callRole, holder = s.roles[cr];
+        if (cr === s.killedRole || holder < 0) return { actorId: room.hostId, action: { type: 'noClaim' } };
+        if (seatBot(holder)) return { actorId: actorFor(holder), action: { type: 'claim' } };
+        return null;
+      }
+      if (s.phase === 'act') {
+        if (!seatBot(s.actor)) return null;
+        var plan = B.Citadel.botPlan(s);
+        if (!plan || !plan.length) return { actorId: actorFor(s.actor), action: { type: 'endTurn' } };
+        return { actorId: actorFor(s.actor), action: plan[0], fallbackEnd: true };
+      }
+      return null;
+    }
+    if (key === 'werewolf') {
+      if (s.phase !== 'night') return null;
+      var step = s.steps[s.stepIdx];
+      var h = B.Werewolf.holderOf(s, step);
+      if (h < 0) return { actorId: room.hostId, action: { type: 'nightNext' } };
+      return null;
+    }
+    return null;
+  }
+
+  /* ---------------- seat helpers for UI ---------------- */
+  function seatOfPlayer(room, playerId) {
+    var i = idxOf(room, playerId);
+    if (i >= 0) return i;
+    return -1;
+  }
+  function canStart(room) {
+    if (!room || room.status !== 'lobby') return { ok: false, error: '대기실이 아니에요.' };
+    var key = room.gameKey; if (!key) return { ok: false, error: '게임을 먼저 골라 주세요.' };
+    var g = GAMES[key], ps = room.players;
+    if (ps.length < g.min) return { ok: false, error: '최소 ' + g.min + '명이 필요해요 — AI 봇을 채워 보세요.' };
+    if (ps.length > g.max) return { ok: false, error: '최대 ' + g.max + '명까지예요 (' + ps.length + '명 있음 — 인원을 줄여 주세요).' };
+    if (ps.some(function (p) { return !p.bot && p.id !== room.hostId && !p.ready; })) return { ok: false, error: '준비 완료를 기다리는 중이에요.' };
+    if (key === 'werewolf') {
+      var verr = E().Werewolf.validateCounts(ps.length, room.setup.counts);
+      if (verr) return { ok: false, error: verr };
+    }
+    return { ok: true };
+  }
+
+  var API = {
+    MAX_PLAYERS: MAX_PLAYERS, CODE_ALPHA: CODE_ALPHA, GAMES: GAMES, GAME_KEYS: GAME_KEYS,
+    genCode: genCode, normCode: normCode, validCode: validCode, newId: newId, newToken: newToken, cleanName: cleanName,
+    idxOf: idxOf, playerOf: playerOf, findByToken: findByToken, isHost: isHost, seatOfPlayer: seatOfPlayer,
+    defaultSetup: defaultSetup, createRoom: createRoom, joinRoom: joinRoom, leaveRoom: leaveRoom, setReady: setReady,
+    addBot: addBot, fillBots: fillBots, removeBot: removeBot, setGame: setGame, updateSetup: updateSetup,
+    startGame: startGame, applyAction: applyAction, restartToLobby: restartToLobby, again: again,
+    nextBotStep: nextBotStep, canStart: canStart
+  };
+  root.BH_ROOM = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})(typeof window !== 'undefined' ? window : globalThis);
