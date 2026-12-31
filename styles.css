@@ -1109,3 +1109,107 @@ button { cursor: pointer; touch-action: manipulation; }
 .peep-card .topic { font-size: 12.5px; font-weight: 800; color: #b9a9ff; }
 .peep-card .word { font-family: "Jua", Pretendard, sans-serif; font-size: 26px; margin: 6px 0; color: #efeaff; word-break: keep-all; }
 .peep-card .note { font-size: 12.5px; color: #c7bde8; font-weight: 700; }
+
+/* =====================================================================
+   2차 업데이트 — 검색/필터 · 신작 6종 게임 UI (스파이폴 · 거짓말 주점 · 궁정 음모 ·
+   비밀 편지 · 숫자 6줄 · 컵케이크 타임!)
+   ===================================================================== */
+/* ---- 검색/필터 바 (홈 도감 + 대기실 게임 선택) ---- */
+.filter-box { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; min-width: 0; }
+.filter-box .search-input { width: 100%; min-width: 0; box-sizing: border-box; font-size: 14px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-width: 0; }
+.chip.sm { min-height: 34px; padding: 3px 9px; font-size: 12px; }
+.chip-row .f-label { font-weight: 800; flex: 0 0 auto; }
+.chip-row .link-btn { font-size: 12px; padding: 4px 4px; }
+.gcard-meta { display: flex; flex-wrap: wrap; gap: 3px 5px; align-items: center; min-width: 0; width: 100%; }
+.gcard-genre { font-size: 10px; font-weight: 800; color: #5d3c0d; background: var(--ivory-2); border: 1.5px solid #d3c3a4; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+.gcard-bots { font-size: 10px; font-weight: 800; color: var(--ink-dim); border-radius: 999px; padding: 0 6px; background: #ece3cf; white-space: nowrap; }
+.gcard-bots.on { color: #1d6e48; background: #d8efe2; }
+.gcard-info { font-size: 10.5px; font-weight: 700; color: var(--ink-dim); line-height: 1.35; overflow-wrap: anywhere; }
+.gcard-main.static { cursor: default; min-height: 0; }
+.gcard.home-gcard .gcard-desc { font-size: 11.5px; }
+.empty-note .btn { margin-left: 6px; }
+
+/* ---- 8. 스파이폴 ---- */
+.place-grid { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 6px; max-width: 420px; }
+.place-chip { font-size: 11px; font-weight: 700; background: rgba(247,243,232,.14); border: 1.5px solid rgba(247,243,232,.3); color: var(--ivory); border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
+
+/* ---- 9. 거짓말 주점 ---- */
+.lb-hand { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin: 4px 0 2px; }
+.lb-card {
+  width: 56px; height: 78px; border-radius: 10px; border: 2px solid #d3c3a4;
+  background: #fffdf6; box-shadow: 0 3px 0 #c9b790; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1px; padding: 4px; min-height: 0;
+}
+.lb-card .lb-rank { font-family: "Black Han Sans", Pretendard, sans-serif; font-size: 24px; line-height: 1; color: var(--ink); }
+.lb-card .lb-suit { font-size: 17px; line-height: 1; color: #b03030; }
+.lb-card.sel { background: #fff2cf; border-color: #7d510c; box-shadow: 0 0 0 3px var(--amber), 0 3px 0 #8a5a12; transform: translateY(-3px); }
+.lb-card:disabled { opacity: .82; }
+.ppill.dead { opacity: .55; text-decoration: line-through; }
+
+/* ---- 10. 궁정 음모 ---- */
+.ct-role { font-size: 12px; font-weight: 600; color: var(--ink-sub); line-height: 1.45; padding: 3px 0; border-bottom: 1px dashed #e0d5ba; overflow-wrap: anywhere; }
+.ct-role:last-child { border-bottom: none; }
+.ct-role b { color: var(--ink); }
+
+/* ---- 11. 비밀 편지 ---- */
+.lt-hand { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 4px 0; }
+.lt-card {
+  flex: 1 1 140px; max-width: 190px; min-width: 0; background: #fffdf6; border: 2px solid #d3c3a4;
+  border-radius: 12px; box-shadow: 0 3px 0 #c9b790; padding: 9px 9px 10px; display: flex; flex-direction: column; gap: 3px;
+}
+.lt-card .lt-top { display: flex; align-items: center; justify-content: space-between; }
+.lt-card .lt-num { font-family: "Black Han Sans", Pretendard, sans-serif; font-size: 22px; line-height: 1; color: var(--felt); }
+.lt-card .lt-emoji { font-size: 22px; }
+.lt-card .lt-name { font-family: "Jua", Pretendard, sans-serif; font-weight: 400; font-size: 15px; color: var(--ink); }
+.lt-card .lt-text { font-size: 11px; font-weight: 600; color: var(--ink-sub); line-height: 1.4; overflow-wrap: anywhere; }
+
+/* ---- 12. 숫자 6줄 ---- */
+.sx-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 6px; margin-bottom: 6px;
+  background: #1d3a2c; border-radius: 10px; border: 2px solid #2d5a43; min-width: 0; }
+.sx-row.pickable { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(242,181,68,.35); }
+.sx-hand { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin: 4px 0 2px; }
+.sx-card {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  min-width: 40px; padding: 4px 6px 3px; border-radius: 9px; border: 2px solid #d3c3a4; background: #fffdf6;
+  box-shadow: 0 2px 0 #c9b790; color: var(--ink); min-height: 0; line-height: 1.05; cursor: default;
+}
+.sx-card b { font-family: "Black Han Sans", Pretendard, sans-serif; font-size: 16px; }
+.sx-card i { font-style: normal; font-size: 8px; letter-spacing: -1px; line-height: 1.1; }
+.sx-card.p1 i { color: #8a7a5e; }
+.sx-card.p2 i { color: #b78114; }
+.sx-card.p3 i { color: #b5542e; }
+.sx-card.p5 i { color: var(--ruby); }
+.sx-card.btnable { cursor: pointer; border-color: var(--wood); }
+.sx-card.btnable:active { transform: translateY(1px); box-shadow: none; }
+.sx-card:disabled { opacity: .9; }
+.sx-row .sx-card { background: #fdf8ea; }
+.sx-row .btn { margin-left: auto; }
+
+/* ---- 13. 컵케이크 타임! ---- */
+.mc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px; margin: 6px 0; min-width: 0; }
+.mc-card {
+  display: flex; flex-direction: column; gap: 3px; text-align: left; min-width: 0;
+  border-radius: 12px; border: 2px solid #d3c3a4; background: #fffdf6; box-shadow: 0 3px 0 #c9b790;
+  padding: 7px 8px 8px; color: var(--ink); font: inherit;
+}
+.mc-card.mc-action { background: #edf4fd; border-color: #8fb4dd; box-shadow: 0 3px 0 #7ea3cc; }
+.mc-card.mc-trap { background: #fdeeee; border-color: #d99a9a; box-shadow: 0 3px 0 #c98585; }
+.mc-card.mc-counter { background: #fdf7df; border-color: #dcbf68; box-shadow: 0 3px 0 #c6a74f; }
+.mc-card.sel { box-shadow: 0 0 0 3px var(--amber), 0 3px 0 var(--wood); }
+button.mc-card { cursor: pointer; }
+.mc-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.mc-emoji { font-size: 20px; line-height: 1; }
+.mc-type { font-size: 9.5px; font-weight: 800; border-radius: 999px; padding: 1px 6px; background: rgba(0,0,0,.08); color: #3a2c1b; }
+.mc-card.mc-action .mc-type { background: #cfe3f8; color: #14406e; }
+.mc-card.mc-trap .mc-type { background: #f6c9c9; color: #6d1e16; }
+.mc-card.mc-counter .mc-type { background: #f1e09b; color: #5d430d; }
+.mc-name { font-family: "Jua", Pretendard, sans-serif; font-weight: 400; font-size: 14px; line-height: 1.2; overflow-wrap: anywhere; }
+.mc-text { font-size: 11px; font-weight: 600; color: var(--ink-sub); line-height: 1.4; overflow-wrap: anywhere; }
+.mc-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.mc-card .mc-actions .btn.sm { min-height: 30px; font-size: 12px; padding: 3px 8px; }
+
+@media (min-width: 760px) {
+  .mc-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .filter-box .search-input { max-width: 520px; }
+}

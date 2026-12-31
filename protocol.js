@@ -17,7 +17,13 @@
     gems:     { name: '보석 상인',   min: 2, max: 4,  bots: true,  botTarget: 4 },
     liar:     { name: '라이어 게임', min: 3, max: 10, bots: false, botTarget: 0 },
     werewolf: { name: '한밤의 늑대', min: 3, max: 10, bots: false, botTarget: 0 },
-    citadel:  { name: '성채의 도시', min: 1, max: 10, bots: true,  botTarget: 4 }
+    citadel:  { name: '성채의 도시', min: 1, max: 10, bots: true,  botTarget: 4 },
+    spyfall:  { name: '스파이폴',    min: 3, max: 10, bots: false, botTarget: 0 },
+    liarbar:  { name: '거짓말 주점', min: 1, max: 10, bots: true,  botTarget: 4 },
+    court:    { name: '궁정 음모',   min: 1, max: 6,  bots: true,  botTarget: 4 },
+    letter:   { name: '비밀 편지',   min: 1, max: 6,  bots: true,  botTarget: 4 },
+    sixline:  { name: '숫자 6줄',    min: 1, max: 10, bots: true,  botTarget: 4 },
+    muffin:   { name: '컵케이크 타임!', min: 1, max: 10, bots: true, botTarget: 4 }
   };
   var GAME_KEYS = Object.keys(GAMES);
 
@@ -86,6 +92,12 @@
       var fill = n < 4;
       return { fillBots: fill, extension: false, target: B.Citadel.defaultTarget(n, { fillBots: fill }) };
     }
+    if (gameKey === 'spyfall') {
+      return { spyCount: 1, timerSec: 300 };
+    }
+    if (gameKey === 'letter') {
+      return { goal: 3 };
+    }
     return {};
   }
   // keep auto-sized setup fields in step with the roster while in the lobby
@@ -97,6 +109,9 @@
       if (n < 7) room.setup.liarCount = 1;
     } else if (room.gameKey === 'werewolf') {
       room.setup.counts = E().Werewolf.recommendRoles(Math.max(3, Math.min(10, Math.max(3, n))));
+    } else if (room.gameKey === 'spyfall') {
+      if (n < 7) room.setup.spyCount = 1;
+      if (room.setup.spyCount !== 1 && room.setup.spyCount !== 2) room.setup.spyCount = 1;
     }
   }
   function touch(room, now) {
@@ -304,6 +319,24 @@
         st.fillBots = !!patch.fillBots;
         if (patch.target == null) st.target = B.Citadel.defaultTarget(out.players.length, { fillBots: st.fillBots });
       }
+    } else if (key === 'spyfall') {
+      if (patch.spyCount != null) {
+        var sc = Number(patch.spyCount);
+        if (sc !== 1 && sc !== 2) return fail('스파이는 1명 또는 2명이에요.');
+        if (sc === 2 && out.players.length < 7) return fail('스파이 2명은 7인 이상부터 가능해요.');
+        st.spyCount = sc;
+      }
+      if (patch.timerSec != null) {
+        var ts3 = Number(patch.timerSec);
+        if ([180, 300, 480].indexOf(ts3) < 0) return fail('타이머는 3·5·8분 중에 고를 수 있어요.');
+        st.timerSec = ts3;
+      }
+    } else if (key === 'letter') {
+      if (patch.goal != null) {
+        var gl = Number(patch.goal);
+        if ([2, 3, 5].indexOf(gl) < 0) return fail('목표 승수는 2·3·5승 중에 고를 수 있어요.');
+        st.goal = gl;
+      }
     }
     out.setup = st;
     touch(out, nowMs(opts));
@@ -344,6 +377,18 @@
           players: ps.length, names: names, fillBots: setup.fillBots !== false,
           extension: !!setup.extension, target: setup.target || 7
         }, r);
+      } else if (key === 'spyfall') {
+        st = B.Spyfall.createState({ players: ps.length, names: names, spyCount: setup.spyCount || 1, timerSec: setup.timerSec || 300 }, r);
+      } else if (key === 'liarbar') {
+        st = B.LiarBar.createState({ players: ps.length, names: names }, r);
+      } else if (key === 'court') {
+        st = B.Court.createState({ players: ps.length, names: names }, r);
+      } else if (key === 'letter') {
+        st = B.Letter.createState({ players: ps.length, names: names, goal: setup.goal || 3 }, r);
+      } else if (key === 'sixline') {
+        st = B.Sixline.createState({ players: ps.length, names: names }, r);
+      } else if (key === 'muffin') {
+        st = B.Muffin.createState({ players: ps.length, names: names }, r);
       }
     } catch (e) {
       return fail('게임 세팅 중 오류: ' + e.message);
@@ -613,7 +658,217 @@
         ns = C.dispatch(state, a2);
         if (JSON.stringify(ns) === JSON.stringify(state)) return fail(ns.notice || '지금은 할 수 없는 행동이에요.');
       }
-    } else return fail('알 수 없는 게임이에요.');
+    }
+
+    /* ---------- 스파이폴 ---------- */
+    else if (key === 'spyfall') {
+      var SF = B.Spyfall;
+      if (act.type === 'revealNext') {
+        if (state.phase !== 'reveal') return fail('지금은 역할 확인 단계가 아니에요.');
+        if (state.revealIdx !== seat) return fail('지금은 ' + state.names[state.revealIdx] + ' 님 차례예요.');
+        ns = SF.dispatch(state, { type: 'revealNext' });
+        if (ns.revealIdx === state.revealIdx && ns.phase === state.phase) return fail('잠시 후 다시 시도해 주세요.');
+      } else if (act.type === 'readyVote') {
+        if (state.phase !== 'discuss') return fail('지금은 토론 단계가 아니에요.');
+        ns = SF.dispatch(state, { type: 'readyVote', seat: seat });
+      } else if (act.type === 'toVote') {
+        if (state.phase !== 'discuss') return fail('지금은 토론 단계가 아니에요.');
+        if (!host) return fail('방장만 투표를 바로 시작할 수 있어요.');
+        ns = SF.dispatch(state, { type: 'toVote' });
+        if (ns.phase === state.phase) return fail('투표를 시작할 수 없어요.');
+      } else if (act.type === 'vote') {
+        if (state.phase !== 'vote') return fail('지금은 투표 단계가 아니에요.');
+        if (state.voteIdx !== seat) return fail('지금은 ' + state.names[state.voteIdx] + ' 님 차례예요.');
+        var sft = numInt(act.target);
+        if (!(sft >= 0 && sft < state.n) || sft === seat) return fail('본인은 지목할 수 없어요.');
+        if (state.voteRound > 0 && state.tied.indexOf(sft) < 0) return fail('동점 후보 중에서만 고를 수 있어요.');
+        ns = SF.dispatch(state, { type: 'vote', target: sft });
+        if (ns.voteIdx === state.voteIdx && ns.phase === state.phase && ns.voteRound === state.voteRound) return fail('투표하지 못했어요.');
+      } else if (act.type === 'spyGuess') {
+        if (state.spies.indexOf(seat) < 0) return fail('스파이만 장소를 추측할 수 있어요.');
+        if (state.phase === 'spyGuess' && state.guessIdx !== seat) return fail('지목된 스파이만 추측할 수 있어요.');
+        if (['discuss', 'vote', 'spyGuess'].indexOf(state.phase) < 0) return fail('지금은 장소를 추측할 수 없어요.');
+        var sfg = String(act.text == null ? '' : act.text).trim().slice(0, 20);
+        if (!sfg) return fail('장소를 입력해 주세요.');
+        ns = SF.dispatch(state, { type: 'spyGuess', seat: seat, text: sfg });
+      } else if (act.type === 'nextRound') {
+        if (state.phase !== 'result') return fail('아직 결과 화면이 아니에요.');
+        if (!host) return fail('방장만 다음 라운드를 시작할 수 있어요.');
+        ns = SF.dispatch(state, { type: 'nextRound' }, rng || Math.random);
+        if (ns.round === state.round) return fail('다음 라운드를 시작할 수 없어요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 거짓말 주점 ---------- */
+    else if (key === 'liarbar') {
+      var LB = B.LiarBar;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (state.turn !== seat) return fail('내 차례가 아니에요.');
+      if (act.type === 'submit') {
+        if (!Array.isArray(act.cards) || act.cards.length < 1 || act.cards.length > 3) return fail('카드 1~3장을 골라 주세요.');
+        var lbc = act.cards.map(Number);
+        for (var lbi = 0; lbi < lbc.length; lbi++) if (!(lbc[lbi] >= 0)) return fail('잘못된 카드예요.');
+        ns = LB.dispatch(state, { type: 'submit', seat: seat, cards: lbc });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('손에 있는 카드 1~3장을 골라 주세요.');
+      } else if (act.type === 'challenge') {
+        if (!state.lastSubmit) return fail('의심할 제출이 없어요.');
+        if (state.lastSubmit.seat === seat) return fail('본인 제출은 의심할 수 없어요.');
+        ns = LB.dispatch(state, { type: 'challenge', seat: seat });
+      } else if (act.type === 'pass') {
+        if (!state.lastSubmit || state.hands[state.lastSubmit.seat].length !== 0) return fail('지금은 통과할 수 없어요.');
+        ns = LB.dispatch(state, { type: 'pass', seat: seat }, rng || Math.random);
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 궁정 음모 ---------- */
+    else if (key === 'court') {
+      var CT = B.Court;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (['income', 'foreignAid', 'coup', 'tax', 'assassinate', 'steal', 'exchange'].indexOf(act.type) >= 0) {
+        if (state.phase !== 'act') return fail('지금은 행동할 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        var cta = { type: 'act', move: act.type, seat: seat };
+        if (act.type === 'coup' || act.type === 'assassinate' || act.type === 'steal') {
+          cta.target = numInt(act.target);
+          if (!(cta.target >= 0 && cta.target < state.n)) return fail('대상을 골라 주세요.');
+        }
+        if (act.type === 'assassinate' && state.players[seat].coins < 3) return fail('암살에는 코인 3이 필요해요.');
+        if (act.type === 'coup' && state.players[seat].coins < 7) return fail('쿠에는 코인 7이 필요해요.');
+        ns = CT.dispatch(state, cta, rng || Math.random);
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('지금은 할 수 없는 행동이에요.');
+      } else if (act.type === 'passResponse') {
+        if (state.phase !== 'response' || !state.pending) return fail('지금은 응답 단계가 아니에요.');
+        if (state.pending.respList[state.pending.respIdx] !== seat) return fail('지금은 내 응답 차례가 아니에요.');
+        ns = CT.dispatch(state, { type: 'passResponse', seat: seat }, rng || Math.random);
+      } else if (act.type === 'challenge') {
+        if (state.phase !== 'response' || !state.pending) return fail('지금은 응답 단계가 아니에요.');
+        if (state.pending.respList[state.pending.respIdx] !== seat) return fail('지금은 내 응답 차례가 아니에요.');
+        if (state.pending.step === 'block') return fail('지금은 막기만 할 수 있어요.');
+        ns = CT.dispatch(state, { type: 'challenge', seat: seat }, rng || Math.random);
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('도전할 수 없어요.');
+      } else if (act.type === 'block') {
+        if (state.phase !== 'response' || !state.pending || state.pending.step !== 'block') return fail('지금은 막을 수 없어요.');
+        if (state.pending.respList[state.pending.respIdx] !== seat) return fail('지금은 내 응답 차례가 아니에요.');
+        ns = CT.dispatch(state, { type: 'block', seat: seat, role: numInt(act.role) }, rng || Math.random);
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('그 역할로는 막을 수 없어요.');
+      } else if (act.type === 'loseCard') {
+        if (state.phase !== 'lose' || !state.lose) return fail('지금은 카드를 공개할 단계가 아니에요.');
+        if (state.lose.seat !== seat) return fail('영향력을 잃는 본인만 고를 수 있어요.');
+        ns = CT.dispatch(state, { type: 'loseCard', seat: seat, role: numInt(act.role) }, rng || Math.random);
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('손에 있는 영향력 카드를 골라 주세요.');
+      } else if (act.type === 'exchangePick') {
+        if (state.phase !== 'exchange' || !state.exchange) return fail('지금은 교체할 카드를 고를 단계가 아니에요.');
+        if (state.exchange.seat !== seat) return fail('사절 본인만 고를 수 있어요.');
+        if (!Array.isArray(act.keep)) return fail('남길 카드를 골라 주세요.');
+        ns = CT.dispatch(state, { type: 'exchangePick', seat: seat, keep: act.keep.map(Number) }, rng || Math.random);
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('남길 카드를 손패 수만큼 골라 주세요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 비밀 편지 ---------- */
+    else if (key === 'letter') {
+      var LT = B.Letter;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (act.type === 'play') {
+        if (state.phase !== 'play') return fail('지금은 카드를 낼 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        var ltCard = numInt(act.card);
+        var ltTgt = (act.target == null || act.target === '') ? -1 : numInt(act.target);
+        var ltGuess = (act.guess == null || act.guess === '') ? -1 : numInt(act.guess);
+        var ltErr = LT.validatePlay(state, seat, ltCard, ltTgt, ltGuess);
+        if (ltErr) return fail(ltErr);
+        ns = LT.dispatch(state, { type: 'play', seat: seat, card: ltCard, target: ltTgt, guess: ltGuess }, rng || Math.random);
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('지금은 그 카드를 낼 수 없어요.');
+      } else if (act.type === 'clearPeek') {
+        if (!state.lastPeek || state.lastPeek.forSeat !== seat) return fail('확인할 내용이 없어요.');
+        ns = LT.dispatch(state, { type: 'clearPeek', seat: seat });
+      } else if (act.type === 'nextRound') {
+        if (state.phase !== 'roundEnd') return fail('아직 라운드가 끝나지 않았어요.');
+        if (!host) return fail('방장만 다음 라운드를 시작할 수 있어요.');
+        ns = LT.dispatch(state, { type: 'nextRound', seat: seat }, rng || Math.random);
+        if (ns.round === state.round) return fail('다음 라운드를 시작할 수 없어요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 숫자 6줄 ---------- */
+    else if (key === 'sixline') {
+      var SX = B.Sixline;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (act.type === 'choose') {
+        if (state.phase !== 'choose') return fail('지금은 카드를 고를 수 없어요.');
+        if (state.picked[seat] != null) return fail('이미 카드를 냈어요.');
+        var sxv = numInt(act.card);
+        if (state.hands[seat].indexOf(sxv) < 0) return fail('손에 없는 카드예요.');
+        ns = SX.dispatch(state, { type: 'choose', seat: seat, card: sxv });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('지금은 카드를 고를 수 없어요.');
+      } else if (act.type === 'pickRow') {
+        if (state.phase !== 'pickRow' || !state.pickRow) return fail('지금은 줄을 고를 수 없어요.');
+        if (state.pickRow.seat !== seat) return fail('줄을 고르는 본인만 선택할 수 있어요.');
+        var sxr = numInt(act.row);
+        if (!(sxr >= 0 && sxr < 4)) return fail('줄을 골라 주세요.');
+        ns = SX.dispatch(state, { type: 'pickRow', seat: seat, row: sxr });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('줄을 고를 수 없어요.');
+      } else if (act.type === 'nextRound') {
+        if (state.phase !== 'roundEnd') return fail('아직 라운드가 끝나지 않았어요.');
+        if (!host) return fail('방장만 다음 라운드를 시작할 수 있어요.');
+        ns = SX.dispatch(state, { type: 'nextRound', seat: seat }, rng || Math.random);
+        if (ns.round === state.round) return fail('다음 라운드를 시작할 수 없어요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    /* ---------- 컵케이크 타임! ---------- */
+    else if (key === 'muffin') {
+      var MF = B.Muffin;
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      if (act.type === 'respond') {
+        if (state.phase !== 'response' || !state.response) return fail('지금은 반격할 수 없어요.');
+        if (state.response.target !== seat) return fail('이 효과를 받는 사람만 반격할 수 있어요.');
+        var mfc = numInt(act.card);
+        if (state.hands[seat].indexOf(mfc) < 0) return fail('손에 없는 카드예요.');
+        ns = MF.dispatch(state, { type: 'respond', seat: seat, card: mfc });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('반격 카드만 쓸 수 있어요.');
+      } else if (act.type === 'passResponse') {
+        if (state.phase !== 'response' || !state.response) return fail('지금은 반격할 수 없어요.');
+        if (state.response.target !== seat) return fail('이 효과를 받는 사람만 응답할 수 있어요.');
+        ns = MF.dispatch(state, { type: 'passResponse', seat: seat });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('응답하지 못했어요.');
+      } else if (act.type === 'placeTrap') {
+        if (state.phase !== 'play') return fail('지금은 함정을 설치할 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        if (state.trapPlaced) return fail('이번 턴에는 이미 함정을 설치했어요.');
+        if (state.traps[seat].length >= 3) return fail('함정은 최대 3장까지 설치할 수 있어요.');
+        var mft = numInt(act.card);
+        if (state.hands[seat].indexOf(mft) < 0) return fail('손에 없는 카드예요.');
+        ns = MF.dispatch(state, { type: 'placeTrap', seat: seat, card: mft });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('함정 카드만 설치할 수 있어요.');
+      } else if (act.type === 'draw' || act.type === 'pass') {
+        if (state.phase !== 'play') return fail('지금은 행동할 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        if (state.actionDone) return fail('이번 턴 행동은 이미 끝났어요.');
+        ns = MF.dispatch(state, { type: act.type, seat: seat });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('지금은 할 수 없어요.');
+      } else if (act.type === 'shed') {
+        if (state.phase !== 'play') return fail('지금은 행동할 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        if (state.actionDone) return fail('이번 턴 행동은 이미 끝났어요.');
+        var mfs = numInt(act.card);
+        if (state.hands[seat].indexOf(mfs) < 0) return fail('손에 없는 카드예요.');
+        ns = MF.dispatch(state, { type: 'shed', seat: seat, card: mfs });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('버리지 못했어요.');
+      } else if (act.type === 'playAction') {
+        if (state.phase !== 'play') return fail('지금은 행동 카드를 쓸 수 없어요.');
+        if (state.turn !== seat) return fail('내 차례가 아니에요.');
+        if (state.actionDone) return fail('이번 턴 행동은 이미 끝났어요.');
+        var mfa = numInt(act.card);
+        var mftg = (act.target == null || act.target === '') ? -1 : numInt(act.target);
+        var mfErr = MF.validatePlayAction(state, seat, mfa, mftg);
+        if (mfErr) return fail(mfErr);
+        ns = MF.dispatch(state, { type: 'playAction', seat: seat, card: mfa, target: mftg });
+        if (JSON.stringify(ns) === JSON.stringify(state)) return fail('지금은 낼 수 없는 카드예요.');
+      } else return fail('알 수 없는 동작이에요.');
+    }
+
+    else return fail('알 수 없는 게임이에요.');
 
     if (!ns) return fail(msg || '할 수 없는 동작이에요.');
     if (JSON.stringify(ns) === JSON.stringify(state)) return fail(msg || '상태가 바뀌지 않았어요.');
@@ -711,6 +966,73 @@
       if (h < 0) return { actorId: room.hostId, action: { type: 'nightNext' } };
       return null;
     }
+    if (key === 'liarbar') {
+      if (s.over || s.phase === 'result') return null;
+      if (!seatBot(s.turn)) return null;
+      var lba = B.LiarBar.botAction(s, s.turn);
+      if (!lba) return null;
+      return { actorId: actorFor(s.turn), action: lba };
+    }
+    if (key === 'court') {
+      if (s.over || s.phase === 'result') return null;
+      var ctSeat = -1;
+      if (s.phase === 'act') ctSeat = s.turn;
+      else if (s.phase === 'response' && s.pending) ctSeat = s.pending.respList[s.pending.respIdx];
+      else if (s.phase === 'lose' && s.lose) ctSeat = s.lose.seat;
+      else if (s.phase === 'exchange' && s.exchange) ctSeat = s.exchange.seat;
+      if (ctSeat == null || ctSeat < 0 || !seatBot(ctSeat)) return null;
+      var cta2 = B.Court.botAction(s, ctSeat);
+      if (!cta2) return null;
+      var ctAct = cta2;
+      if (cta2.type === 'act') {
+        ctAct = { type: cta2.move };
+        if (cta2.target != null && cta2.target >= 0) ctAct.target = cta2.target;
+      }
+      return { actorId: actorFor(ctSeat), action: ctAct };
+    }
+    if (key === 'letter') {
+      if (s.over || s.phase === 'result' || s.phase === 'roundEnd') return null;
+      if (s.phase !== 'play' || !seatBot(s.turn)) return null;
+      var lta = B.Letter.botAction(s, s.turn);
+      if (!lta) return null;
+      return { actorId: actorFor(s.turn), action: lta };
+    }
+    if (key === 'sixline') {
+      if (s.over || s.phase === 'result' || s.phase === 'roundEnd') return null;
+      if (s.phase === 'choose') {
+        for (var sq = 0; sq < s.n; sq++) {
+          if (seatBot(sq) && s.picked[sq] == null) {
+            var sxa = B.Sixline.botAction(s, sq);
+            if (!sxa) return null;
+            return { actorId: actorFor(sq), action: sxa };
+          }
+        }
+        return null;
+      }
+      if (s.phase === 'pickRow' && s.pickRow && seatBot(s.pickRow.seat)) {
+        var sxp = B.Sixline.botAction(s, s.pickRow.seat);
+        if (!sxp) return null;
+        return { actorId: actorFor(s.pickRow.seat), action: sxp };
+      }
+      return null;
+    }
+    if (key === 'muffin') {
+      if (s.over || s.phase === 'result') return null;
+      if (s.phase === 'response' && s.response) {
+        if (!seatBot(s.response.target)) return null;
+        var mfr = B.Muffin.botAction(s, s.response.target);
+        if (!mfr) return null;
+        return { actorId: actorFor(s.response.target), action: mfr };
+      }
+      if (s.phase === 'play') {
+        if (!seatBot(s.turn)) return null;
+        if (s.actionDone) return null;
+        var mfa2 = B.Muffin.botAction(s, s.turn);
+        if (!mfa2) return null;
+        return { actorId: actorFor(s.turn), action: mfa2 };
+      }
+      return null;
+    }
     return null;
   }
 
@@ -730,6 +1052,9 @@
     if (key === 'werewolf') {
       var verr = E().Werewolf.validateCounts(ps.length, room.setup.counts);
       if (verr) return { ok: false, error: verr };
+    }
+    if (key === 'spyfall' && room.setup && room.setup.spyCount === 2 && ps.length < 7) {
+      return { ok: false, error: '스파이 2명은 7인 이상부터 가능해요.' };
     }
     return { ok: true };
   }
