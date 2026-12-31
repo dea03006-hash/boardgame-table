@@ -707,15 +707,45 @@
       ' · 승자 ' + (s.winner < 0 ? '무승부' : s.players[s.winner].name + '팀'));
   }
 
+  /* 브리지 더미 대행: play 단계에서 차례가 더미 좌석일 때는 declarer 가 더미의 손패를 대신 낸다.
+     (봇·일반 좌석은 예전처럼 state.turn === seat 인 사람만 자기 손패를 낸다 — 기존 동작 불변) */
+  function brIsDummyProxy(state, seat) {
+    if (!state || typeof state !== 'object') return false;
+    if (state.phase !== 'play') return false;
+    if (!isInt(seat) || seat < 0 || seat >= 4) return false;
+    if (!isInt(state.dummy) || state.dummy < 0 || state.dummy >= 4) return false;
+    if (!isInt(state.declarer) || state.declarer < 0 || state.declarer >= 4) return false;
+    if (state.dummy === seat) return false;
+    return state.turn === state.dummy && seat === state.declarer;
+  }
+  /* 이 좌석이 지금 조작해야 하는 손패 좌석(더미 대행이면 더미 좌석) */
+  function brActionSeat(state, seat) {
+    return brIsDummyProxy(state, seat) ? state.dummy : seat;
+  }
+  /* 더미 대행 차례에만 합법 카드 템플릿을 내준다(사람이 낼 카드를 직접 고를 수 있게).
+     자기 차례·비딩 차례에는 빈 배열 → 기존처럼 봇 추천(1클릭) 경로를 그대로 탄다. */
+  function brLegalActions(state, seat) {
+    if (!brIsDummyProxy(state, seat)) return [];
+    if (state.over === true) return [];
+    var legal = brLegal(state, state.dummy);
+    var out = [];
+    for (var i = 0; i < legal.length; i++) {
+      out.push({ type: 'play', card: legal[i], label: brCardName(legal[i]) + ' 내기 (더미 대신)' });
+    }
+    return out;
+  }
+
   function brApply(state0, seat, action, rng) {
     rng = makeRng(rng);
     if (!state0 || typeof state0 !== 'object') return badAction(state0, 'bad_state');
     if (state0.over === true || state0.phase === 'over') return badAction(state0, 'over');
     if (!isInt(seat) || seat < 0 || seat >= 4) return badAction(state0, 'bad_seat');
     if (!action || typeof action !== 'object') return badAction(state0, 'bad_action');
-    if (state0.turn !== seat) return badAction(state0, 'not_your_turn');
+    var proxyDummy = brIsDummyProxy(state0, seat);
+    if (state0.turn !== seat && !proxyDummy) return badAction(state0, 'not_your_turn');
     var s = clone(state0);
     var p = s.players[seat];
+    var turnSeat = s.turn;           /* 실제로 카드를 내는 좌석(더미 대행이면 더미 좌석) */
     var cfg = BR_MODES[s.gameMode === 'classic' ? 'classic' : 'speed'];
     var type = action.type;
 
@@ -785,13 +815,15 @@
     if (s.phase === 'play') {
       if (type !== 'play') return badAction(state0, 'expected_play');
       var card = action.card;
-      if (typeof card !== 'string' || p.hand.indexOf(card) < 0) return badAction(state0, 'not_in_hand');
-      var legal = brLegal(s, seat);
+      var hp = s.players[turnSeat];          /* 더미 대행이면 더미의 손패, 아니면 자기 손패 */
+      if (!hp || typeof card !== 'string' || hp.hand.indexOf(card) < 0) return badAction(state0, 'not_in_hand');
+      var legal = brLegal(s, turnSeat);
       if (legal.indexOf(card) < 0) return badAction(state0, 'must_follow_suit');
-      p.hand.splice(p.hand.indexOf(card), 1);
-      s.trick.push({ seat: seat, card: card });
+      hp.hand.splice(hp.hand.indexOf(card), 1);
+      s.trick.push({ seat: turnSeat, card: card });
+      var playMsg = proxyDummy ? (p.name + ' → 더미 ' + hp.name + ' 대신 ' + brCardName(card)) : (p.name + ' — ' + brCardName(card));
       if (s.trick.length < 4) {
-        setEvent(s, 'play', seat, p.name + ' — ' + brCardName(card));
+        setEvent(s, 'play', turnSeat, playMsg);
         s.turn = (s.leadSeat + s.trick.length) % 4;
         bumpSeq(s);
         return okState(s);
@@ -1336,7 +1368,7 @@
   var PLUGIN_BRIDGE = buildPlugin(META_BRIDGE, {
     createState: brCreateState, applyAction: brApply, projectForPlayer: brProject,
     normalize: brNormalize, nextBotAction: brNextBotAction,
-    extra: { helpers: BR_HELPERS }
+    extra: { helpers: BR_HELPERS, legalActions: brLegalActions, actionSeat: brActionSeat, isDummyProxy: brIsDummyProxy }
   });
   var PLUGIN_SPEEDCARD = buildPlugin(META_SPEEDCARD, {
     createState: spCreateState, applyAction: spApply, projectForPlayer: spProject,

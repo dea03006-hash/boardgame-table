@@ -24,6 +24,8 @@
   var statusCb = null;
   /* SSE 정상 연결 중엔 폴링 OFF. 끊겼을 때만 4s → 8s → 15s 백오프 폴링 (월 10GB 다운로드 절약) */
   var POLL_DELAYS = [4000, 8000, 15000];
+  /* 반쪽 SSE 워치독: put/patch(실제 데이터)가 이 시간 동안 없으면 1회 헬스체크 GET (폴링 루프 아님) */
+  var SSE_STALE_MS = 60000;
   var botDriver = false;       /* 이 탭이 방장으로 봇을 돌리는 중인가 (백그라운드에서도 폴링 유지) */
   var activeSubs = [];         /* 구독별 wake 훅 — setBotDriver 변경 시 깨운다 */
   function setBotDriver(on) {
@@ -251,8 +253,12 @@
             var headers = { 'Content-Type': 'application/json' };
             if (g.etag) headers['If-Match'] = g.etag;
             if (next.__remove) {
-              return fetch(url(code), { method: 'DELETE', headers: headers }).then(function () {
-                return { ok: true, removed: true, room: null };
+              return fetch(url(code), { method: 'DELETE', headers: headers }).then(function (res) {
+                if (res.ok) return { ok: true, removed: true, room: null };
+                if (res.status === 412 && attempts < 5) return tryOnce();   /* 다른 쓰기와 경합 → 다시 읽고 재시도 */
+                if (res.status === 401 || res.status === 403) return { ok: false, aborted: true, error: 'Firebase 보안 규칙이 삭제를 막았어요. database.rules.json을 올렸는지 확인해 주세요.' };
+                if (res.status >= 500 && attempts < 3) return tryOnce();
+                return { ok: false, aborted: true, error: '방을 삭제하지 못했어요 (HTTP ' + res.status + ').' };
               });
             }
             return fetch(url(code), { method: 'PUT', headers: headers, body: JSON.stringify(encodeRoom(next)) }).then(function (res) {
@@ -270,7 +276,12 @@
       },
       subscribe: function (code, cb) {
         var closed = false, lastJson = null, lastRev = null, inflight = false;
+        /* inflight 중 들어온 갱신 요청은 버리지 않고 pendingRefresh 에 적어 두었다가 GET 완료 직후 반드시 1회 재실행한다
+           (SSE patch 는 30ms 디바운스 뒤 refresh 를 부르는데, 그 순간 기존 GET 이 진행 중이면 예약이 통째로 사라지던 유실 버그) */
+        var pendingRefresh = false, pendingForce = false;
         var sseReady = false;      /* EventSource 정상(open 수신 또는 put/patch/keep-alive 수신) → 폴링 중지 */
+        var sseSuspect = false;    /* 반쪽 SSE(keep-alive 만 오고 새 데이터 없음) 판정 → keep-alive 로 폴링을 다시 끄지 않는다 */
+        var lastDataAt = Date.now(), staleTimer = null, staleDueAt = 0;
         var pollTimer = null, pollStep = 0, paused = false;
         /* Firestore/Firebase RTDB REST 스트림은 event: put / patch / keep-alive / cancel 이름 있는 이벤트로 보낸다.
            lastJson은 콜백이 성공한 뒤에만 갱신해, 콜백 예외가 한 번 나도 다음 갱신에 다시 시도하게 한다.
@@ -292,13 +303,63 @@
           try { return !!(root.document && root.document.visibilityState === 'hidden'); } catch (e) { return false; }
         };
         var shouldPause = function () { return hiddenNow() && !botDriver; };
-        /* force=true : 이벤트(SSE patch·cancel·화면 복귀)에 의한 1회 동기화 — 백그라운드여도 실행 가능하나 폴링은 아님 */
-        var refresh = function (force) {
-          if (closed || inflight) return;
+        var staleMs = function () { return (T && typeof T._sseStaleMs === 'number' && T._sseStaleMs > 0) ? T._sseStaleMs : SSE_STALE_MS; };
+        var finishRefresh = function (probe) {
+          if (closed) return;
+          /* 헬스체크(probe) 중 조회가 실패했거나 반쪽 SSE로 판정됐으면 sseReady=false 상태 → 폴링 재개 */
+          if (probe && !sseReady) schedulePoll();
+          if (pendingRefresh) {
+            var f = pendingForce;
+            pendingRefresh = false; pendingForce = false;
+            refresh(f);
+          }
+        };
+        /* force=true : 이벤트(SSE patch·cancel·화면 복귀)에 의한 1회 동기화 — 백그라운드여도 실행 가능하나 폴링은 아님
+           probe=true : 반쪽 SSE 워치독의 가벼운 헬스체크 1회 GET (연속 폴링 아님) */
+        var refresh = function (force, probe) {
+          if (closed) return;
+          if (inflight) { pendingRefresh = true; if (force) pendingForce = true; return; }
           if (!force && shouldPause()) return;
           inflight = true;
-          fetchRoom(code).then(function (g) { inflight = false; if (!closed) { setStatus('online'); deliver(g.room); } })
-            .catch(function () { inflight = false; if (!closed) setStatus('reconnecting'); });
+          fetchRoom(code).then(function (g) {
+            inflight = false;
+            if (closed) return;
+            setStatus('online');
+            var prevRev = lastRev;
+            deliver(g.room);
+            lastDataAt = Date.now();
+            if (probe && lastRev != null && prevRev != null && lastRev > prevRev) {
+              /* put/patch 없이 rev 가 앞서 있었다 = 스트림이 살아 있는 척하면서 새 데이터를 흘리지 않았다(반쪽 SSE) → 폴링 재개 */
+              sseSuspect = true; sseReady = false; pollStep = 0; schedulePoll();
+            }
+            finishRefresh(probe);
+          }, function () {
+            inflight = false;
+            if (closed) return;
+            setStatus('reconnecting');
+            if (probe) { sseSuspect = true; sseReady = false; stopStaleWatch(); pollStep = 0; }
+            finishRefresh(probe);
+          });
+        };
+        var stopStaleWatch = function () { if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; } staleDueAt = 0; };
+        var armStaleWatch = function () {
+          if (closed || !sseReady) return;
+          var due = lastDataAt + staleMs();
+          if (staleTimer) {
+            if (staleDueAt && staleDueAt <= due + 5) return;   /* 이미 같은(또는 더 이른) 시각에 예약돼 있다 */
+            clearTimeout(staleTimer); staleTimer = null;
+          }
+          var wait = Math.max(10, due - Date.now());
+          staleDueAt = due;
+          staleTimer = setTimeout(function () {
+            staleTimer = null; staleDueAt = 0;
+            if (closed || !sseReady) return;
+            if (Date.now() - lastDataAt < staleMs()) { armStaleWatch(); return; }
+            if (shouldPause()) { lastDataAt = Date.now(); armStaleWatch(); return; }  /* 화면 숨김 중엔 헬스체크도 쉰다 */
+            lastDataAt = Date.now();
+            refresh(true, true);
+            armStaleWatch();
+          }, wait);
         };
         var refreshTimer = null;
         var scheduleRefresh = function () {
@@ -322,9 +383,10 @@
         };
         var markSseUp = function () {
           sseReady = true; pollStep = 0; paused = false; stopPoll(); setStatus('online');
+          armStaleWatch();
         };
         var markSseDown = function () {
-          sseReady = false; setStatus('reconnecting'); schedulePoll();
+          sseReady = false; stopStaleWatch(); setStatus('reconnecting'); schedulePoll();
         };
         var onVis = function () {
           if (closed) return;
@@ -348,21 +410,25 @@
         try {
           if (typeof EventSource !== 'undefined') {
             es = new EventSource(url(code));
-            es.onopen = function () { markSseUp(); };
+            es.onopen = function () { sseSuspect = false; lastDataAt = Date.now(); markSseUp(); };
             es.onerror = function () { markSseDown(); };
             var onStream = function (ev) {
               var msg;
               try { msg = JSON.parse(ev.data); } catch (e) { return; }
               if (!msg) return;
-              if (!sseReady) markSseUp(); else setStatus('online');
+              /* 실제 데이터(put/patch) 도착 = 스트림이 살아 있다는 증거 → 워치독 시계 리셋 + 반쪽 의심 해제 */
+              sseSuspect = false; lastDataAt = Date.now();
+              if (!sseReady) markSseUp(); else { setStatus('online'); armStaleWatch(); }
               if (msg.path === '/') deliver(msg.data == null ? null : decodeRoom(msg.data));
               else scheduleRefresh(); /* patch: 부분 갱신 → 즉시 다시 읽어 전체 반영 */
             };
             if (es.addEventListener) {
               es.addEventListener('put', onStream);
               es.addEventListener('patch', onStream);
-              es.addEventListener('keep-alive', function () { markSseUp(); });
-              es.addEventListener('cancel', function () { sseReady = false; refresh(true); schedulePoll(); });
+              /* keep-alive 는 데이터가 아니다 — 반쪽 SSE로 판정된 뒤에는 이것만으로 폴링을 다시 끄지 않고,
+                 put/patch 가 실제로 도착해야만 정상으로 되돌린다. */
+              es.addEventListener('keep-alive', function () { if (!sseSuspect) markSseUp(); });
+              es.addEventListener('cancel', function () { sseReady = false; stopStaleWatch(); refresh(true); schedulePoll(); });
             }
             es.onmessage = onStream; /* 이름 없는 메시지 구현도 대비 */
           }
@@ -372,7 +438,7 @@
         schedulePoll();
         refresh(true);
         return function () {
-          closed = true; stopPoll();
+          closed = true; stopPoll(); stopStaleWatch();
           var ai = activeSubs.indexOf(wake); if (ai >= 0) activeSubs.splice(ai, 1);
           if (root.document && root.document.removeEventListener) root.document.removeEventListener('visibilitychange', onVis);
           if (refreshTimer) clearTimeout(refreshTimer);
@@ -388,6 +454,7 @@
   var T = {
     mode: 'local', status: 'online', label: Local.label, detail: Local.detail,
     _pollDelays: POLL_DELAYS,
+    _sseStaleMs: SSE_STALE_MS,
     setBotDriver: setBotDriver,
     onStatus: function (cb) { statusCb = cb; },
     init: function () {

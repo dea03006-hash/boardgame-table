@@ -196,7 +196,7 @@
     }
     var scores = (st && (st.finalScores || st.scores)) || (vv && (vv.finalScores || vv.scores));
     if (Array.isArray(scores) && scores.length && scores.every(function (x) { return typeof x === 'number'; })) {
-      text += ' <span class="pv-res-scores">' + scores.map(function (sc, i) { return esc(nameAt(room, st, i)) + ' ' + sc; }).join(' · ') + '</span>';
+      text += ' <span class="pv-res-scores">' + scores.map(function (sc, i) { return esc(nameAt(room, st, i)) + ' ' + esc(sc); }).join(' · ') + '</span>';
     }
     return '<div class="pv-result"><div class="pv-res-main">' + text + '</div></div>';
   }
@@ -217,7 +217,7 @@
     h += '<div class="pv-seats">' + (v.seats || []).map(function (s) {
       var isTurn = v.turn === s.seat;
       var cards = s.cardsText ? esc(s.cardsText) : '';
-      var backs = s.hiddenCount ? ('<span class="pv-card back">🂠</span>').repeat(Math.min(5, s.hiddenCount)) + (s.hiddenCount > 5 ? ' ×' + s.hiddenCount : '') : '';
+      var backs = s.hiddenCount ? ('<span class="pv-card back">🂠</span>').repeat(Math.min(5, Math.max(0, Number(s.hiddenCount) || 0))) + (s.hiddenCount > 5 ? ' ×' + esc(s.hiddenCount) : '') : '';
       return '<div class="pv-seat' + (s.isMe ? ' me' : '') + (isTurn ? ' turn' : '') + (s.folded ? ' dim' : '') + '">' +
         '<div class="pv-seat-head">' + pdot(s.seat) + esc(s.name) + botMark(s.name, s.isBot) + '<span class="pv-seat-status">' + esc(s.status || '') + '</span></div>' +
         '<div class="pv-seat-cards">' + (s.isMe ? (textCardsHtml(s.cardsText) || cardsHtml(gk, s.cards)) : (cards ? textCardsHtml(cards) : '') + backs) + '</div>' +
@@ -244,8 +244,8 @@
     var d = v.dealer || {};
     h += '<div class="pv-panel"><div class="pv-ph">🎩 딜러</div><div class="pv-hand">' +
       (d.cardsText ? '<span class="pv-card">' + esc(d.cardsText) + '</span>' : '') +
-      (d.hiddenCount ? '<span class="pv-card back">🂠</span>'.repeat(d.hiddenCount) : '') +
-      (d.total >= 0 ? '<span class="pv-chip">합계 ' + d.total + '</span>' : (d.upText ? '<span class="pv-chip">오픈 ' + esc(d.upText) + '</span>' : '')) +
+      (d.hiddenCount ? '<span class="pv-card back">🂠</span>'.repeat(Math.min(8, Math.max(0, Number(d.hiddenCount) || 0))) : '') +
+      (d.total >= 0 ? '<span class="pv-chip">합계 ' + esc(d.total) + '</span>' : (d.upText ? '<span class="pv-chip">오픈 ' + esc(d.upText) + '</span>' : '')) +
       '</div></div>';
     h += '<div class="pv-seats">' + (v.seats || []).map(function (s) {
       var hands = (s.hands || []).map(function (hd) {
@@ -416,7 +416,7 @@
         var cls = (v == null || v === 0 || v === -1 || v === false) ? 'e' : ('p' + (Math.abs(Number(v)) % 10));
         cells += '<span class="pv-cell ' + cls + '">' + (v ? '' : '') + '</span>';
       }
-      h += '<div class="pv-grid" style="grid-template-columns:repeat(' + sz + ',minmax(0,1fr))">' + cells + '</div>';
+      h += '<div class="pv-grid" style="grid-template-columns:repeat(' + esc(sz) + ',minmax(0,1fr))">' + cells + '</div>';
       return h;
     }
     /* 코드네임 단어판 */
@@ -428,7 +428,7 @@
         var rev = !!(Array.isArray(vv.revealed) && vv.revealed[w]);
         wc += '<span class="pv-word c-' + esc(color) + (rev ? ' rev' : '') + '">' + esc(vv.words[w]) + '</span>';
       }
-      h += '<div class="pv-grid pv-wordgrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + wc + '</div>';
+      h += '<div class="pv-grid pv-wordgrid" style="grid-template-columns:repeat(' + esc(cols) + ',minmax(0,1fr))">' + wc + '</div>';
     }
     /* 카멜레온 주제 표 */
     if (Array.isArray(vv.grid) && vv.grid.length && typeof vv.grid[0] === 'string') {
@@ -453,7 +453,7 @@
         fc += '</div>';
       }
       fc += '</div>';
-      if (Array.isArray(vv.center) && vv.center.length) fc += '<p class="small-note">중앙: ' + vv.center.map(function (x, ix) { return x ? x : ''; }).join(' ') + '</p>';
+      if (Array.isArray(vv.center) && vv.center.length) fc += '<p class="small-note">중앙: ' + vv.center.map(function (x, ix) { return esc(x == null ? '' : x); }).join(' ') + '</p>';
       h += '<div class="pv-panel"><div class="pv-ph">🏭 공장 디스크</div>' + fc + '</div>';
     }
     /* 카탄 지형 */
@@ -461,7 +461,8 @@
       var T = ['🌲', '🌾', '🐑', '🧱', '⛰️', '🏜️'];
       var tc = '<div class="pv-hexes">';
       for (var t = 0; t < vv.board.terrain.length; t++) {
-        tc += '<span class="pv-hex">' + (T[vv.board.terrain[t]] || '?') + ' <b>' + (vv.board.numbers[t] || '') + '</b></span>';
+        var tv = vv.board.terrain[t];
+        tc += '<span class="pv-hex">' + ((typeof tv === 'number' && T[tv]) || '?') + ' <b>' + esc(vv.board.numbers[t] || '') + '</b></span>';
       }
       tc += '</div>';
       h += '<div class="pv-panel"><div class="pv-ph">🏝 섬 지형</div>' + tc + '</div>';
@@ -520,6 +521,7 @@
   /* ---------------- 액션 버튼 ---------------- */
   var TYPE_LABEL = {
     draw: '카드 뽑기', play: '내기', discard: '버리기', pass: '패스', bid: '비드', choose: '선택', pick: '고르기',
+    endTurn: '턴 넘기기', stop: '멈추기',
     place: '놓기', move: '이동', roll: '주사위 굴리기', take: '가져오기', activate: '활성화', push: '밀기', deal: '나누기',
     plantFirst: '첫 콩 심기', plant2: '콩 심기', harvest: '수확', endAction: '행동 종료', cut: '전선 자르기', summon: '소환',
     attack: '공격', hint: '힌트 내기', clue: '힌트', clues: '암호 제시', next: '다음', nextRound: '다음 라운드', vote: '투표',
@@ -584,13 +586,13 @@
       if (t.type === 'raise' && t.minTo != null) {
         var did = 'pvLegalNum_' + i;
         var dv = DRAFTS[did] != null ? DRAFTS[did] : t.minTo;
-        h += '<span class="pv-act-group"><input class="input pv-num" type="number" id="' + did + '" data-pv-draft="' + did + '" min="' + t.minTo + '" max="' + (t.maxTo || t.minTo) + '" value="' + esc(dv) + '">' +
-          '<button type="button" class="btn sm" data-act="pv" data-pv-kind="legal-raise" data-pv-field="' + did + '" data-pv-min="' + t.minTo + '" data-pv-max="' + (t.maxTo || t.minTo) + '">' + esc(label) + '</button></span>';
+        h += '<span class="pv-act-group"><input class="input pv-num" type="number" id="' + did + '" data-pv-draft="' + did + '" min="' + esc(t.minTo) + '" max="' + esc(t.maxTo || t.minTo) + '" value="' + esc(dv) + '">' +
+          '<button type="button" class="btn sm" data-act="pv" data-pv-kind="legal-raise" data-pv-field="' + did + '" data-pv-min="' + esc(t.minTo) + '" data-pv-max="' + esc(t.maxTo || t.minTo) + '">' + esc(label) + '</button></span>';
       } else if (t.type === 'bet' && t.min != null && t.max != null && t.main == null) {
         var bid = 'pvLegalNum_' + i;
         var bv = DRAFTS[bid] != null ? DRAFTS[bid] : t.min;
-        h += '<span class="pv-act-group"><input class="input pv-num" type="number" id="' + bid + '" data-pv-draft="' + bid + '" min="' + t.min + '" max="' + t.max + '" step="10" value="' + esc(bv) + '">' +
-          '<button type="button" class="btn sm amber" data-act="pv" data-pv-kind="legal-bet" data-pv-field="' + bid + '" data-pv-min="' + t.min + '" data-pv-max="' + t.max + '">' + esc(TYPE_LABEL.bet) + '</button></span>';
+        h += '<span class="pv-act-group"><input class="input pv-num" type="number" id="' + bid + '" data-pv-draft="' + bid + '" min="' + esc(t.min) + '" max="' + esc(t.max) + '" step="10" value="' + esc(bv) + '">' +
+          '<button type="button" class="btn sm amber" data-act="pv" data-pv-kind="legal-bet" data-pv-field="' + bid + '" data-pv-min="' + esc(t.min) + '" data-pv-max="' + esc(t.max) + '">' + esc(TYPE_LABEL.bet) + '</button></span>';
       } else {
         var act = {};
         for (var k in t) {
@@ -639,10 +641,13 @@
     }
     if (gk === 'telestrations') return ''; /* 전용 UI 에서 처리 */
     var a = A(); if (!a) return '';
+    /* 브리지 더미 대행처럼 '내 좌석이 아닌 손패'를 조작해야 하는 차례(plugin.actionSeat)면 안내를 띄운다 */
+    var actSeat = (typeof a.actionSeat === 'function') ? a.actionSeat(gk, st, seat) : seat;
+    var proxyNote = (actSeat !== seat) ? '<p class="small-note">🤝 더미(파트너) 손패를 대신 내는 차례예요 — 낼 카드를 고르세요.</p>' : '';
     var templates = a.legalTemplates(gk, st, seat);
     var inner = '';
     if (templates && templates.length) {
-      inner = legalActionsHtml(gk, templates, seat);
+      inner = proxyNote + legalActionsHtml(gk, templates, seat);
     } else {
       var sug = a.suggestActions(gk, st, seat, 8);
       if (sug && sug.length) inner = suggestionHtml(gk, sug, seat);
@@ -653,34 +658,40 @@
     return '<div class="pv-panel pv-actions"><div class="pv-ph">🎮 내 액션 <span class="small-note">— 버튼을 누르면 바로 실행!</span></div>' + inner + '</div>';
   }
 
-  /* ---------------- 공개: render ---------------- */
-  function render(room, ps, seat) {
+  /* ---------------- 공개: render ----------------
+     room.state 에는 가능한 한 projectForPlayer 마스킹 사본이 들어오고(app.js),
+     액션 검증·종료 판정에 쓰는 전체 상태(fullState)는 4번째 인자로 따로 받는다.
+     4번째 인자가 없으면 예전처럼 room.state 를 그대로 쓴다(하위 호환). */
+  function render(room, ps, seat, fullState) {
     var gk = room.gameKey;
     var a = A(); var plug = a && a.get(gk);
     if (!plug) return '<div class="screen-note">이 게임의 화면을 준비 중이에요.</div>';
-    var st = room.state;
+    var shown = (room && room.state && typeof room.state === 'object') ? room.state : {};   /* 화면용 = 마스킹 사본 */
+    var raw = (fullState && typeof fullState === 'object') ? fullState : shown;            /* 액션용 = 전체 상태(렌더에 직접 넣지 않음) */
+    var st = raw;
     var v = null;
-    try { v = plug.renderView(st, seat); } catch (e) { v = null; }
-    if (!v) v = { key: gk, name: gk, phase: st && st.phase, over: isOver(st, null), viewer: seat, message: '', view: ps };
+    try { v = plug.renderView(raw, seat); } catch (e) { v = null; }
+    if (!v) v = { key: gk, name: gk, phase: raw && raw.phase, over: isOver(raw, null), viewer: seat, message: '', view: ps };
     var vv = vvOf(v, ps);
-    var over = isOver(st, v);
-    var active = activeSeatOf(st, v);
+    var over = isOver(raw, v) || isOver(shown, v);
+    var active = activeSeatOf(raw, v);
+    if (active < 0) active = activeSeatOf(shown, v);
     var h = '';
     h += '<div class="pv-wrap">';
     /* 상태 배지 */
     var badgeBits = [];
     if (v.phase && !over) badgeBits.push('<span class="pv-badge">' + esc(phaseLabel(v.phase)) + '</span>');
-    if (active >= 0 && !over) badgeBits.push('<span class="pv-badge turn">' + esc(nameAt(room, st, active)) + ' 차례</span>');
+    if (active >= 0 && !over) badgeBits.push('<span class="pv-badge turn">' + esc(nameAt(room, raw, active)) + ' 차례</span>');
     if (over) badgeBits.push('<span class="pv-badge over">🏁 게임 종료</span>');
     if (badgeBits.length) h += '<div class="pv-badges">' + badgeBits.join('') + '</div>';
     /* 플레이어 표는 각 뷰(범용/특수) 안에서 한 번만 그린다 */
-    if (over) h += resultHtml(room, st, v, vv);
-    if (gk === 'sevenpoker' || gk === 'badugi') h += pvPoker(room, st, v, seat, over);
-    else if (gk === 'blackjack') h += pvBlackjack(room, st, v, seat);
-    else if (gk === 'baccarat') h += pvBaccarat(room, st, v, seat);
-    else if (gk === 'telestrations') h += pvTelestrations(room, st, v, ps, seat, over);
-    else h += pvGeneric(room, st, v, ps, seat, over);
-    h += pvActions(room, st, v, vv, seat, over);
+    if (over) h += resultHtml(room, raw, v, vv);
+    if (gk === 'sevenpoker' || gk === 'badugi') h += pvPoker(room, raw, v, seat, over);
+    else if (gk === 'blackjack') h += pvBlackjack(room, raw, v, seat);
+    else if (gk === 'baccarat') h += pvBaccarat(room, raw, v, seat);
+    else if (gk === 'telestrations') h += pvTelestrations(room, raw, v, ps, seat, over);
+    else h += pvGeneric(room, shown, v, ps, seat, over);
+    h += pvActions(room, raw, v, vv, seat, over);
     h += '</div>';
     return h;
   }

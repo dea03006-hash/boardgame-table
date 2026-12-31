@@ -218,6 +218,15 @@
       return !!(r && r.state);
     } catch (e) { return false; }
   }
+  /* 이 좌석이 지금 조작해야 하는 좌석. 기본은 자기 좌석이고, 브리지처럼 더미를 대신 내는 룰이 있는
+     플러그인은 actionSeat(state, seat) 로 다른 좌석(더미)을 돌려줄 수 있다(기존 봇 동작은 그대로 유지). */
+  function actionSeat(key, state, seat) {
+    var p = get(key); if (!p || typeof p.actionSeat !== 'function') return seat;
+    try {
+      var s = p.actionSeat(state, seat);
+      return (typeof s === 'number' && s >= 0) ? s : seat;
+    } catch (e) { return seat; }
+  }
   function seeded(seed) {
     var s = (seed >>> 0) || 1;
     return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
@@ -248,17 +257,40 @@
       return Array.isArray(a) ? a : [];
     } catch (e) { return []; }
   }
+  /* 봇 추천이 하나뿐이거나 우선순위 첫 매치만 돌려주는 게임(카탄 등)에서도 사람이 원할 때 턴을 넘길 수 있도록
+     합법일 때만 후보 버튼에 덧붙이는 탈출 액션 */
+  var ESCAPE_ACTIONS = [{ type: 'endTurn' }, { type: 'pass' }, { type: 'stop' }];
+  /* 렌더마다 41회 applyAction(딥클론)을 반복하지 않도록 상태 키로 suggestActions 결과를 캐시한다.
+     키 = plugin + seat + maxN + rev/seq + turn + phase + viewer + 상태 JSON 지문(내용이 바뀌면 키도 바뀐다). */
+  var _sugCache = { map: {}, keys: [] };
+  var SUG_CACHE_MAX = 8;
+  function sugCacheKey(key, state, seat, maxN) {
+    var js = '';
+    try { js = JSON.stringify(state) || ''; } catch (e) { js = ''; }
+    var h = 5381;
+    for (var i = 0; i < js.length; i++) h = (((h << 5) + h) ^ js.charCodeAt(i)) >>> 0;
+    return key + '|' + seat + '|' + maxN + '|' +
+      (state.rev != null ? state.rev : '') + '|' + (state.seq != null ? state.seq : '') + '|' +
+      (state.turn != null ? state.turn : '') + '|' + (state.phase || '') + '|' +
+      (state.viewer != null ? state.viewer : '') + '|' + js.length + '|' + h;
+  }
+  function suggestCacheClear() { _sugCache.map = {}; _sugCache.keys = []; }
+
   /* 범용 제안 액션: nextBotAction 을 여러 시드로 호출해 서로 다른 유효 액션을 모은다.
-     (모든 플러그인이 봇 AI 를 갖고 있으므로 58종 전부에서 원클릭 합법 액션을 얻는다) */
+     (모든 플러그인이 봇 AI 를 갖고 있으므로 62종 전부에서 원클릭 합법 액션을 얻는다) */
   function suggestActions(key, state, seat, maxN) {
     var p = get(key); if (!p || !state) return [];
     maxN = maxN || 10;
     if (state.over || state.phase === 'over') return [];
+    var ck = sugCacheKey(key, state, seat, maxN);
+    var cached = _sugCache.map[ck];
+    if (cached) return cached.slice();
+    var actSeat = actionSeat(key, state, seat);
     var out = [], seen = {};
     function tryOne(rng) {
       if (out.length >= maxN) return;
       var a = null;
-      try { a = p.nextBotAction(state, seat, rng); } catch (e) { a = null; }
+      try { a = p.nextBotAction(state, actSeat, rng); } catch (e) { a = null; }
       if (!a || typeof a !== 'object') return;
       var k; try { k = JSON.stringify(a); } catch (e) { return; }
       if (seen[k]) return;
@@ -267,7 +299,17 @@
     }
     tryOne(Math.random);
     for (var s = 1; s <= 40 && out.length < maxN; s++) tryOne(seeded(s * 7919 + 13));
-    return out;
+    for (var e = 0; e < ESCAPE_ACTIONS.length; e++) {
+      var ea = ESCAPE_ACTIONS[e];
+      var ek = JSON.stringify(ea);
+      if (seen[ek]) continue;
+      if (!onActionOk(key, state, seat, ea)) continue;
+      seen[ek] = 1; out.push(ea);
+    }
+    _sugCache.map[ck] = out.slice();
+    _sugCache.keys.push(ck);
+    while (_sugCache.keys.length > SUG_CACHE_MAX) delete _sugCache.map[_sugCache.keys.shift()];
+    return out.slice();
   }
 
   var API = {
@@ -281,8 +323,8 @@
     modeDefaults: modeDefaults, modeInfo: modeInfo, modeLabel: modeLabel, gameInfoMap: gameInfoMap,
     createState: createState, stateInfo: stateInfo,
     applyAction: applyAction, projectForPlayer: projectForPlayer, normalize: normalize,
-    onActionOk: onActionOk, nextBotStep: nextBotStep,
-    legalTemplates: legalTemplates, suggestActions: suggestActions, seeded: seeded
+    onActionOk: onActionOk, nextBotStep: nextBotStep, actionSeat: actionSeat,
+    legalTemplates: legalTemplates, suggestActions: suggestActions, suggestCacheClear: suggestCacheClear, seeded: seeded
   };
   root.BH_PLUGIN_ADAPTER = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

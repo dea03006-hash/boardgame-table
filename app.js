@@ -1025,7 +1025,17 @@ function viewGame() {
     janggi: viewJanggi, baduk: viewBaduk, shogi: viewShogi, skull: viewSkull, nothanks: viewNoThanks,
     holdem: viewHoldem, avalon: viewAvalon, mafia: viewMafia, insider: viewInsider, themind: viewTheMind, wordpack: viewWordpack } ;
   if (views[gk]) h += views[gk](room, ps, seat);
-  else if (window.BH_PLUGIN_VIEW && BH_PLUGIN_VIEW.has(gk)) h += BH_PLUGIN_VIEW.render(room, ps, seat);
+  else if (window.BH_PLUGIN_VIEW && BH_PLUGIN_VIEW.has(gk)) {
+    /* 뷰에는 projectForPlayer 마스킹 사본만 담은 방을 건네고(room.state = ps),
+       액션 검증·종료 판정에 필요한 전체 상태는 4번째 인자로 따로 넘긴다 — 전체 state 가 화면 쪽으로 새지 않게 */
+    var viewRoom = room;
+    if (ps && typeof ps === 'object') {
+      viewRoom = {};
+      for (var vrk in room) if (Object.prototype.hasOwnProperty.call(room, vrk)) viewRoom[vrk] = room[vrk];
+      viewRoom.state = ps;
+    }
+    h += BH_PLUGIN_VIEW.render(viewRoom, ps, seat, st);
+  }
   else h += '<div class="screen-note">이 게임의 화면을 준비 중이에요.</div>';
   return h;
 }
