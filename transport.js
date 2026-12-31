@@ -154,6 +154,32 @@
       if (t === '' || t === 'null') return null;
       try { return JSON.parse(t); } catch (e) { return null; }
     }
+    /* Firebase RTDB 키는 '.', '#', '$', '/', '[', ']' 와 제어문자를 금지한다(쓰면 HTTP 400).
+       체스의 posCounts(FEN 문자열 키: "rnbqkbnr/pppp...")처럼 키에 '/'가 들어가는 상태를
+       ~0~6 이스케이프로 안전하게 저장하고, 읽을 때 원래 키로 되돌린다. */
+    function escKey(k) {
+      return String(k).replace(/~/g, '~0').replace(/\//g, '~1').replace(/\./g, '~2').replace(/#/g, '~3')
+        .replace(/\$/g, '~4').replace(/\[/g, '~5').replace(/\]/g, '~6')
+        .replace(/[\u0000-\u001f\u007f]/g, function (c) { return '~u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); });
+    }
+    function unescKey(k) {
+      return String(k).replace(/~u([0-9a-f]{4})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
+        .replace(/~([0-6])/g, function (_, n) { return ['~', '/', '.', '#', '$', '[', ']'][+n]; });
+    }
+    function mapKeys(o, fn) {
+      if (Array.isArray(o)) return o.map(function (x) { return (x && typeof x === 'object') ? mapKeys(x, fn) : x; });
+      if (o && typeof o === 'object') {
+        var out = {};
+        Object.keys(o).forEach(function (k) {
+          var v = o[k];
+          out[fn(k)] = (v && typeof v === 'object') ? mapKeys(v, fn) : v;
+        });
+        return out;
+      }
+      return o;
+    }
+    function encodeRoom(room) { return mapKeys(room, escKey); }
+    function decodeRoom(room) { return room == null ? room : mapKeys(room, unescKey); }
     function fetchRaw(code, withEtag) {
       var opts = { cache: 'no-store' };
       if (withEtag) opts.headers = { 'X-Firebase-ETag': 'true' };
@@ -167,7 +193,7 @@
       }).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         var etag = res.headers.get('ETag') || null;
-        return res.text().then(function (t) { return { room: parseText(t), etag: etag }; });
+        return res.text().then(function (t) { return { room: decodeRoom(parseText(t)), etag: etag }; });
       });
     }
     function pushLocal(code, room) {
@@ -188,7 +214,7 @@
         return fetchRoom(code).then(function (cur) {
           if (cur.room != null) return { ok: false, error: '이미 같은 코드의 방이 있어요. 다시 만들어 주세요.' };
           return fetch(url(code), {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(room)
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(encodeRoom(room))
           }).then(function (res) {
             if (!res.ok) return { ok: false, error: '방을 만들지 못했어요 (HTTP ' + res.status + '). Firebase 규칙·databaseURL을 확인해 주세요.' };
             pushLocal(code, room);
@@ -219,7 +245,7 @@
                 return { ok: true, removed: true, room: null };
               });
             }
-            return fetch(url(code), { method: 'PUT', headers: headers, body: JSON.stringify(next) }).then(function (res) {
+            return fetch(url(code), { method: 'PUT', headers: headers, body: JSON.stringify(encodeRoom(next)) }).then(function (res) {
               if (res.ok) { pushLocal(code, next); return { ok: true, room: next }; }
               if (res.status === 412 && attempts < 5) return tryOnce(); // someone else wrote first → re-read & re-apply
               if (res.status === 401 || res.status === 403) return { ok: false, aborted: true, error: 'Firebase 보안 규칙이 쓰기를 막았어요. database.rules.json을 올렸는지 확인해 주세요.' };
@@ -272,7 +298,7 @@
               try { msg = JSON.parse(ev.data); } catch (e) { return; }
               if (!msg) return;
               setStatus('online');
-              if (msg.path === '/') deliver(msg.data == null ? null : msg.data);
+              if (msg.path === '/') deliver(msg.data == null ? null : decodeRoom(msg.data));
               else scheduleRefresh(); /* patch: 부분 갱신 → 즉시 다시 읽어 전체 반영 */
             };
             if (es.addEventListener) {
