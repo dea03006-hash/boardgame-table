@@ -79,7 +79,7 @@ function sfx(kind) {
 }
 
 /* ---------------- game metadata ---------------- */
-var GAME_ORDER = (window.BH_CATALOG && BH_CATALOG.GAMES ? BH_CATALOG.GAMES.map(function (g) { return g.key; }) : ['gomoku', 'othello', 'yacht', 'gems', 'liar', 'werewolf', 'citadel', 'spyfall', 'liarbar', 'court', 'letter', 'sixline', 'muffin']);
+var GAME_ORDER = (window.BH_CATALOG && BH_CATALOG.GAMES ? BH_CATALOG.GAMES.map(function (g) { return g.key; }) : ['gomoku', 'othello', 'yacht', 'gems', 'liar', 'werewolf', 'citadel', 'spyfall', 'liarbar', 'court', 'letter', 'sixline', 'muffin', 'roach', 'uno', 'casino', 'code', 'chess']);
 var GAME_INFO = {
   gomoku:   { name: '오목',        emoji: '⚫', tag: '2인',    desc: '15×15 · 5목 승부 · 무르기 1회' },
   othello:  { name: '오셀로',      emoji: '⚪', tag: '2인',    desc: '8×8 · 돌 뒤집기 · 합법수 힌트' },
@@ -93,7 +93,12 @@ var GAME_INFO = {
   court:    { name: '궁정 음모',   emoji: '👑', tag: '1~6인',  desc: '쿠(Coup) 방식 · 공작·암살자·사절·선장·백작부인 · 15장 덱 · 도전/막기' },
   letter:   { name: '비밀 편지',   emoji: '💌', tag: '1~6인',  desc: '러브레터 방식 · 경비병·사제·남작·시녀·왕자·왕·공주 · 3승 목표' },
   sixline:  { name: '숫자 6줄',    emoji: '🔢', tag: '1~10인', desc: '6 Nimmt! 방식 · 1~104 카드 · 4줄 · 10라운드 · 최저 벌점 우승' },
-  muffin:   { name: '컵케이크 타임!', emoji: '🧁', tag: '1~10인', desc: '머핀 타임(Muffin Time) 방식 · 행동·함정·반격 38종 카드 · 10장 선언 → 한 바퀴 버티면 우승!' }
+  muffin:   { name: '컵케이크 타임!', emoji: '🧁', tag: '1~10인', desc: '머핀 타임(Muffin Time) 방식 · 행동·함정·반격 38종 카드 · 10장 선언 → 한 바퀴 버티면 우승!' },
+  roach:    { name: '벌레 포커',   emoji: '🪳', tag: '1~6인',  desc: '바퀴벌레 포커 방식 · 8종 벌레 × 8장 = 64장 · 진짜/거짓 판정 또는 몰래 보고 넘기기 · 같은 벌레 4장이면 패배' },
+  uno:      { name: '컬러 원카드', emoji: '🌈', tag: '1~10인', desc: '우노(Uno) 방식 · 4색 0~9·스킵·리버스·+2·와일드·+4 · 원카드 선언 · +2/+4 누적 스택' },
+  casino:   { name: '카지노 다이스', emoji: '🎰', tag: '1~6인', desc: '라스베가스(Las Vegas) 방식 · 주사위 8개 · 6곳 카지노 지폐 · 4라운드 · 동률 상쇄 후 독식' },
+  code:     { name: '비밀 코드',   emoji: '🔐', tag: '1~4인',  desc: '다빈치 코드 방식 · 흑/백 0~11 24장 · 자동 오름차순 정렬 · 맞히면 공개+계속, 틀리면 뽑은 타일 공개' },
+  chess:    { name: '체스',        emoji: '♞', tag: '1~2인',  desc: '체스(Chess) 방식 · 체크/체크메이트/스테일메이트 · 캐슬링·앙파상·승격 · 3회 동형/50수 무승부' }
 };
 var WW_ROLE_ORDER = ['wolf', 'minion', 'seer', 'robber', 'troublemaker', 'insomniac', 'hunter', 'tanner', 'villager'];
 var WW_NIGHT_INFO = {
@@ -111,7 +116,9 @@ function freshUi() {
     selTokens: [], selCard: null, guess: '', twSel: [], confirmRestart: false, othHint: LS.get('bgh.online.othHint', '1') === '1',
     q: '', genre: 'all', onlyAvail: false,
     homeQ: '', homeGenre: 'all', homePlayers: 0, homeOnlyAvail: true,
-    sfGuess: '', lbSel: [], ctAct: '', ctKeep: [], ltSel: null, mfCard: null
+    sfGuess: '', lbSel: [], ctAct: '', ctKeep: [], ltSel: null, mfCard: null,
+    rqCard: null, rqTo: null, rqClaim: null, unoSel: null, unoColor: null, unoDeclare: true,
+    cdTgt: null, chSel: null, chPromo: null
   };
 }
 var App = {
@@ -292,6 +299,8 @@ function onRoomChanged(prev, room) {
   if (turnSig(prev) !== turnSig(room)) {
     App.ui.selTokens = []; App.ui.selCard = null; App.ui.twSel = [];
     App.ui.lbSel = []; App.ui.ctAct = ''; App.ui.ctKeep = []; App.ui.ltSel = null; App.ui.mfCard = null;
+    App.ui.rqCard = null; App.ui.rqTo = null; App.ui.rqClaim = null; App.ui.unoSel = null; App.ui.unoColor = null;
+    App.ui.cdTgt = null; App.ui.chSel = null; App.ui.chPromo = null;
     var s = room.state;
     if (!s || s.phase !== 'guess') App.ui.guess = '';
     if (!s || s.phase !== 'spyGuess') App.ui.sfGuess = '';
@@ -305,7 +314,12 @@ function turnSig(room) {
     s.declared ? s.declared.map(function (d) { return d ? 1 : 0; }).join('') : '',
     s.readyVote ? s.readyVote.filter(Boolean).length : '', s.pickRow ? s.pickRow.seat : '',
     s.response ? s.response.target : '', s.lastPeek ? (s.lastPeek.target + ':' + s.lastPeek.rank) : '',
-    s.voteRound].join('|');
+    s.voteRound,
+    s.pending ? (s.pending.from + ':' + s.pending.to + ':' + s.pending.peeked) : '',
+    s.hasDrawn ? (s.hasDrawn + ':' + s.drawnCard) : '', s.unoPending, s.unoDeclared ? s.unoDeclared.map(function (d) { return d ? 1 : 0; }).join('') : '',
+    s.drawStack, s.dir, s.rolled ? s.rolled.length : '', s.starter,
+    s.drawn == null ? '-' : s.drawn, s.guessedRight ? 1 : 0,
+    s.lastMove ? (s.lastMove.from + '-' + s.lastMove.to) : '', s.history ? s.history.length : '', s.check ? 1 : 0, s.status || ''].join('|');
 }
 
 function createFlow() {
@@ -581,7 +595,7 @@ function viewLobby() {
   if (host) {
     h += '<div class="row mt10"><button class="btn" data-act="addBot">🤖 AI 봇 하나 넣기</button>' +
       '<button class="btn" data-act="fillBots">🤖 AI 봇 채우기</button></div>' +
-      '<p class="small-note mt6">AI 봇은 오목·오셀로·야추·보석 상인·성채의 도시·거짓말 주점·궁정 음모·비밀 편지·숫자 6줄·컵케이크 타임!에서 쓸 수 있어요. (라이어 게임·한밤의 늑대·스파이폴은 사람끼리!)</p>';
+      '<p class="small-note mt6">AI 봇은 오목·오셀로·야추·보석 상인·성채의 도시·거짓말 주점·궁정 음모·비밀 편지·숫자 6줄·컵케이크 타임!·벌레 포커·컬러 원카드·카지노 다이스·비밀 코드·체스에서 쓸 수 있어요. (라이어 게임·한밤의 늑대·스파이폴은 사람끼리!)</p>';
   } else {
     h += '<p class="small-note mt6">방장이 게임을 고르고 시작하면 알려드릴게요. 준비 완료를 눌러 주세요!</p>';
   }
@@ -701,6 +715,22 @@ function lobbySetupHtml(room, host) {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 1~104 카드 10장씩 · 4줄 · 10라운드 · 최저 벌점 우승</p>';
   } else if (key === 'muffin') {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 손패 3장 시작 · 덱 ' + (n >= 5 ? '2벌 76장' : '1벌 38장') + ' · 행동·함정·반격 38종 · 10장 선언 후 한 바퀴 버티면 우승!</p>';
+  } else if (key === 'roach') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 벌레 ' + (n <= 2 ? '6종' : '8종') + ' × 8장 = ' + (n <= 2 ? '48장' : '64장') + ' · 같은 벌레 4장을 앞에 모으면 패배!</p>';
+  } else if (key === 'uno') {
+    h += '<div class="setup-row"><span class="small-note">+2/+4 누적 스택</span>' +
+      '<button class="chip' + (st.stacking !== false ? ' on' : '') + '" data-act="lSetup" data-k="stacking" data-v="1"' + dis + '>ON (기본)</button>' +
+      '<button class="chip' + (st.stacking === false ? ' on' : '') + '" data-act="lSetup" data-k="stacking" data-v="0"' + dis + '>OFF</button></div>';
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 덱 ' + (n >= 5 ? '2벌 216장' : '1벌 108장') + ' · 4색 0~9·스킵·리버스·+2·와일드·+4 · 손패 7장 · 스택 ' + (st.stacking !== false ? 'ON' : 'OFF') + '</p>';
+  } else if (key === 'casino') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 주사위 8개 · 1~6번 카지노(최소 5만원 이상 지폐) · 4라운드 · 동률 상쇄 후 최다 독식!</p>';
+  } else if (key === 'code') {
+    h += '<div class="setup-row"><span class="small-note">조커 타일</span>' +
+      '<button class="chip' + (!st.joker ? ' on' : '') + '" data-act="lSetup" data-k="joker" data-v="0"' + dis + '>OFF (기본)</button>' +
+      '<button class="chip' + (st.joker ? ' on' : '') + '" data-act="lSetup" data-k="joker" data-v="1"' + dis + '>ON</button></div>';
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇 3명 자동 합류 4인전' : '') + ' · 타일 ' + (n >= 4 ? '3장' : '4장') + '씩 비공개(흑 < 백 정렬) · 흑/백 0~11 ' + (st.joker ? '26장(조커 포함)' : '24장') + ' · 최후 생존 우승</p>';
+  } else if (key === 'chess') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n === 1 ? ' → 🤖 AI 봇과 대전 (나는 백)' : '') + ' · 8×8 정통 체스 · 캐슬링·앙파상·승격 · 체크메이트/스테일메이트/3회 동형/50수 무승부</p>';
   } else if (key === 'yacht') {
     h += '<p class="small-note">세팅 요약: ' + n + '명 순차 진행 · 5주사위 × 최대 3굴림 · 12라운드 · 상단 63점↑ 보너스 +35</p>';
   } else if (key === 'gems') {
@@ -728,7 +758,8 @@ function viewGame() {
     h += '<div class="confirm-bar"><span>지금 판을 끝내고 모두 대기실로 돌아갈까요?</span><span class="row"><button class="btn sm amber" data-act="restartYes">대기실로</button><button class="btn sm" data-act="restartNo">취소</button></span></div>';
   }
   var views = { gomoku: viewGomoku, othello: viewOthello, yacht: viewYacht, gems: viewGems, liar: viewLiar, werewolf: viewWerewolf, citadel: viewCitadel,
-    spyfall: viewSpyfall, liarbar: viewLiarBar, court: viewCourt, letter: viewLetter, sixline: viewSixline, muffin: viewMuffin };
+    spyfall: viewSpyfall, liarbar: viewLiarBar, court: viewCourt, letter: viewLetter, sixline: viewSixline, muffin: viewMuffin,
+    roach: viewRoach, uno: viewUno, casino: viewCasino, code: viewCode, chess: viewChess };
   h += views[gk](room, ps, seat);
   return h;
 }
@@ -1983,6 +2014,380 @@ function viewMuffin(room, s, seat) {
   return h + mfHandSection(s, seat, hand, myTurn, s);
 }
 
+/* ---------------- 14. 벌레 포커 (바퀴벌레 포커) ---------------- */
+function viewRoach(room, s, seat) {
+  var R = BH.Roach;
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var h = '';
+  h += '<div class="turn-bar"><span class="grow">🪳 벌레 포커 · 같은 벌레 4장을 앞에 모으면 패배!</span><span class="sub">🂠 내 손패 ' + ((s.handCounts && s.handCounts[seat]) || 0) + '장</span></div>';
+  h += '<div class="player-pills">';
+  for (var i = 0; i < s.n; i++) {
+    var tb = {};
+    (s.table[i] || []).forEach(function (t) { tb[t] = (tb[t] || 0) + 1; });
+    var near = false, dead = false;
+    for (var t in tb) { if (tb[t] >= 4) dead = true; else if (tb[t] === 3) near = true; }
+    var active = (s.phase === 'pass' && s.turn === i) || (s.phase === 'pending' && s.pending && s.pending.to === i);
+    h += '<span class="ppill' + (active ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (room.seatBots[i] ? ' 🤖' : '') + (i === seat ? ' <b>(나)</b>' : '') +
+      ' · 🃏' + s.handCounts[i] + ' · 앞 ' + (s.table[i] || []).length + (near ? ' ⚠️' : '') + (dead ? ' ☠️' : '') + '</span>';
+  }
+  h += '</div>';
+
+  if (s.phase === 'result' || s.over) {
+    h += '<div class="result-box"><h3>💀 ' + esc(s.names[s.result.loser]) + ' 패배!</h3><div class="rs-msg">' + esc(s.result.reason) + '</div>' +
+      '<div class="small-note center">🏆 승리: ' + s.result.winners.map(function (w) { return esc(s.names[w]); }).join(', ') + '</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    return h;
+  }
+
+  if (s.lastReveal) {
+    var lr = s.lastReveal;
+    h += '<div class="banner ' + (lr.truthful ? 'dark' : 'ruby') + '">⚖️ ' + esc(s.names[lr.judge]) + ' 판정: "' + R.BUGS[lr.claim].name + '" → 실제 ' + R.BUGS[lr.card].emoji + ' ' + R.BUGS[lr.card].name +
+      ' · ' + (lr.correct ? '정답!' : '오답!') + ' → ' + esc(s.names[lr.loser]) + ' 앞에 놓임</div>';
+  }
+
+  if (s.phase === 'pending' && s.pending) {
+    var pd = s.pending;
+    var pathTxt = pd.path.map(function (x) { return esc(s.names[x]); }).join(' → ');
+    h += '<div class="panel"><div class="panel-head"><h3>🂠 ' + esc(s.names[pd.from]) + ' 님의 주장: "이건 ' + R.BUGS[pd.claim].emoji + ' ' + esc(R.BUGS[pd.claim].name) + '"</h3><span class="sub">' + pathTxt + '</span></div>';
+    if (seat === pd.to) {
+      if (pd.peeked === seat && pd.card != null) {
+        var def = R.BUGS[pd.card];
+        h += '<div class="banner amber">👀 몰래 봤어요 — 진짜 정체는 <b>' + def.emoji + ' ' + esc(def.name) + '</b></div>';
+        var tg = [];
+        for (var q = 0; q < s.n; q++) if (q !== seat && pd.path.indexOf(q) < 0) tg.push(q);
+        h += '<div class="small-note" style="margin:6px 0 5px;font-weight:800">넘길 사람</div><div class="row wrap">';
+        tg.forEach(function (q2) {
+          h += '<button class="chip' + (App.ui.rqTo === q2 ? ' on' : '') + '" data-act="rqPassTo" data-t="' + q2 + '">' + pdot(q2) + esc(s.names[q2]) + '</button>';
+        });
+        h += '</div><div class="small-note" style="margin:8px 0 5px;font-weight:800">주장할 벌레</div><div class="chip-row">';
+        R.BUGS.slice(0, s.typeCount).forEach(function (b) {
+          h += '<button class="chip sm' + (App.ui.rqClaim === b.id ? ' on' : '') + '" data-act="rqPassClaim" data-v="' + b.id + '">' + b.emoji + ' ' + esc(b.name) + '</button>';
+        });
+        h += '</div><button class="btn amber big block mt10" data-act="rqPassOn"' + (App.ui.rqTo != null && App.ui.rqClaim != null ? '' : ' disabled') + '>🂠 뒷면으로 넘기기</button>';
+      } else {
+        h += '<p class="small-note">진짜인지 거짓인지 맞혀 보세요! 틀리면 내 앞에, 맞히면 보낸 사람 앞에 앞면으로 놓여요.</p>';
+        h += '<div class="row"><button class="btn amber" data-act="rqJudge" data-v="true">✅ 진짜야</button><button class="btn ruby" data-act="rqJudge" data-v="false">❌ 거짓이야</button></div>';
+        var canPass = false;
+        for (var q3 = 0; q3 < s.n; q3++) if (q3 !== seat && pd.path.indexOf(q3) < 0) canPass = true;
+        if (canPass) h += '<button class="btn mt10 block" data-act="rqPeek">👀 몰래 보고 다른 사람에게 넘기기</button>';
+        else h += '<p class="small-note mt6">아직 안 본 사람이 없어 판정만 할 수 있어요.</p>';
+      }
+    } else {
+      h += '<p class="small-note">' + esc(s.names[pd.to]) + (room.seatBots[pd.to] ? ' 🤖 생각 중…' : ' 님이 판정/전달 중…') + '</p>';
+    }
+    h += '</div>';
+  } else if (s.phase === 'pass') {
+    if (s.turn === seat) {
+      var hand = s.hands[seat] || [];
+      h += '<div class="panel"><div class="panel-head"><h3>내 손패 (' + hand.length + '장)</h3><span class="sub">넘길 벌레 1장을 고르세요</span></div><div class="rq-hand">';
+      hand.forEach(function (t, idx) {
+        h += '<button class="rq-card' + (App.ui.rqCard === idx ? ' sel' : '') + '" data-act="rqPick" data-i="' + idx + '"><span class="rq-emoji">' + R.BUGS[t].emoji + '</span><span class="rq-name">' + esc(R.BUGS[t].name) + '</span></button>';
+      });
+      h += '</div>';
+      if (App.ui.rqCard != null && hand[App.ui.rqCard] != null) {
+        h += '<div class="small-note" style="margin:8px 0 5px;font-weight:800">받을 사람</div><div class="row wrap">';
+        for (var q4 = 0; q4 < s.n; q4++) if (q4 !== seat) h += '<button class="chip' + (App.ui.rqTo === q4 ? ' on' : '') + '" data-act="rqTarget" data-t="' + q4 + '">' + pdot(q4) + esc(s.names[q4]) + '</button>';
+        h += '</div><div class="small-note" style="margin:8px 0 5px;font-weight:800">🐛 주장할 벌레 (거짓말해도 돼요!)</div><div class="chip-row">';
+        R.BUGS.slice(0, s.typeCount).forEach(function (b) {
+          h += '<button class="chip sm' + (App.ui.rqClaim === b.id ? ' on' : '') + '" data-act="rqClaim" data-v="' + b.id + '">' + b.emoji + ' ' + esc(b.name) + '</button>';
+        });
+        h += '</div><button class="btn amber big block mt10" data-act="rqSubmit"' + (App.ui.rqTo != null && App.ui.rqClaim != null ? '' : ' disabled') + '>🂠 "이건 ';
+        h += (App.ui.rqClaim != null ? esc(R.BUGS[App.ui.rqClaim].name) : '?') + '"이라고 넘기기</button>';
+      }
+      h += '</div>';
+    } else {
+      h += '<p class="felt-note center">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 님이 카드를 고르는 중…') + '</p>';
+    }
+  }
+
+  h += '<div class="panel"><div class="panel-head"><h3>앞면으로 쌓인 벌레</h3><span class="sub">같은 벌레 4장 = 패배</span></div>';
+  for (var p = 0; p < s.n; p++) {
+    h += '<div class="rq-row"><span class="rq-who">' + pdot(p) + ' ' + esc(s.names[p]) + '</span><span class="rq-table">';
+    if (!(s.table[p] || []).length) h += '<span class="small-note">(없음)</span>';
+    (s.table[p] || []).forEach(function (t) { h += '<span class="rq-mini" title="' + esc(R.BUGS[t].name) + '">' + R.BUGS[t].emoji + '</span>'; });
+    h += '</span></div>';
+  }
+  h += '</div>';
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-6).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 15. 컬러 원카드 (우노) ---------------- */
+function unoLabel(d) {
+  if (d.v === 'skip') return '⛔<small>스킵</small>';
+  if (d.v === 'rev') return '🔄<small>리버스</small>';
+  if (d.v === 'd2') return '+2';
+  if (d.v === 'wild') return '🌈<small>색 변경</small>';
+  if (d.v === 'wild4') return '+4<small>와일드</small>';
+  return d.v;
+}
+function unoCardHtml(id) {
+  var d = BH.Uno.cardOf(id);
+  return '<div class="un-card un-c' + (d.c === 4 ? 'w' : d.c) + '">' + unoLabel(d) + '</div>';
+}
+function viewUno(room, s, seat) {
+  var UN = BH.Uno;
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var hand = s.hands[seat] || [];
+  var myTurn = !s.over && s.turn === seat;
+  var top = s.discard[s.discard.length - 1];
+  var h = '';
+  h += '<div class="turn-bar"><span class="grow">🌈 컬러 원카드 · ' + (s.over ? '게임 종료' : myTurn ? '👉 내 차례' : esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례')) + '</span><span class="sub">' + (s.dir === 1 ? '↻ 시계 방향' : '↺ 반시계 방향') + ' · ' + (s.decks > 1 ? '2벌 덱' : '1벌 덱') + '</span></div>';
+  h += '<div class="player-pills">';
+  for (var i = 0; i < s.n; i++) {
+    h += '<span class="ppill' + (s.turn === i && !s.over ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (room.seatBots[i] ? ' 🤖' : '') + (i === seat ? ' <b>(나)</b>' : '') + ' · 🃏' + s.handCounts[i] + (s.unoDeclared[i] ? ' 📣원카드' : '') + '</span>';
+  }
+  h += '</div>';
+  if (s.over) {
+    h += '<div class="result-box"><h3>🏆 ' + esc(s.names[s.result.winner]) + ' 우승!</h3><div class="rs-msg">' + esc(s.result.reason) + '</div>' +
+      '<table class="res-table"><tr><th>이름</th><th class="num">남은 카드</th></tr>' + s.names.map(function (n2, i2) {
+        return '<tr class="' + (i2 === s.result.winner ? 'win' : '') + '"><td>' + pdot(i2) + ' ' + esc(n2) + '</td><td class="num"><b>' + s.handCounts[i2] + '</b></td></tr>';
+      }).join('') + '</table></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    return h;
+  }
+  h += '<div class="panel un-center"><div class="un-pile">' +
+    '<div class="un-top-wrap">' + unoCardHtml(top) + '<span class="un-color-dot un-c' + s.color + '"></span></div>' +
+    '<div class="un-deckbox"><div class="un-deck">🂠<small>' + s.deckCount + '장</small></div></div>' +
+    '</div>';
+  h += '<div class="row center mt6"><span class="noble-chip">현재 색: <b>' + UN.COLOR_KR[UN.COLORS[s.color]] + '</b></span>' +
+    (s.drawStack > 0 ? '<span class="noble-chip" style="background:#b23a48;color:#fff"><b>+' + s.drawStack + ' 누적!</b> 스택 가능</span>' : '') + '</div></div>';
+  if (s.unoPending >= 0 && !s.unoDeclared[s.unoPending]) {
+    if (s.unoPending === seat) h += '<div class="banner amber">📣 카드가 1장! "원카드!"를 외치세요! <button class="btn sm amber" data-act="unUno">📣 원카드!</button></div>';
+    else h += '<div class="banner ruby">👀 <b>' + esc(s.names[s.unoPending]) + '</b> 님이 원카드를 안 외쳤어요! <button class="btn sm ruby" data-act="unCatch">✋ 잡았다! (+2장)</button></div>';
+  }
+  h += '<div class="panel"><div class="panel-head"><h3>내 손패 (' + hand.length + '장)</h3><span class="sub">' +
+    (myTurn ? (s.hasDrawn ? '뽑은 카드만 낼 수 있어요' : '낼 카드를 고르세요') : esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 님 차례')) + '</span></div>';
+  if (myTurn && hand.length === 2) {
+    h += '<label class="switch" style="margin-bottom:8px"><input type="checkbox" data-chg="unoDeclare" ' + (App.ui.unoDeclare ? 'checked' : '') + '> 📣 원카드! 외치기 (안 외치면 벌칙 2장!)</label>';
+  }
+  h += '<div class="un-hand">';
+  hand.forEach(function (cid) {
+    var d = UN.cardOf(cid);
+    var okPlay = myTurn && UN.canPlay(s, cid) && (!s.hasDrawn || cid === s.drawnCard);
+    h += '<button class="un-card un-c' + (d.c === 4 ? 'w' : d.c) + (App.ui.unoSel === cid ? ' sel' : '') + (okPlay ? '' : ' dim') + '" data-act="unPick" data-c="' + cid + '"' + (okPlay ? '' : ' disabled') + '>' + unoLabel(d) + '</button>';
+  });
+  h += '</div>';
+  if (App.ui.unoSel != null && hand.indexOf(App.ui.unoSel) >= 0 && UN.cardOf(App.ui.unoSel).c === 4) {
+    h += '<div class="sel-detail"><span class="sd-title">🌈 ' + (UN.cardOf(App.ui.unoSel).v === 'wild4' ? '+4 와일드' : '와일드') + ' — 바꿀 색을 고르세요</span><div class="row center">';
+    UN.COLOR_KR.forEach(function (nm, ci) {
+      h += '<button class="chip un-pick-c un-c' + ci + (App.ui.unoColor === ci ? ' on' : '') + '" data-act="unColor" data-v="' + ci + '">' + nm + '</button>';
+    });
+    h += '</div><div class="row mt6"><button class="btn amber" data-act="unPlayWild"' + (App.ui.unoColor == null ? ' disabled' : '') + '>이 색으로 내기</button><button class="btn ghost sm" data-act="unCancel">취소</button></div></div>';
+  }
+  if (myTurn) {
+    h += '<div class="row mt6">';
+    if (!s.hasDrawn) h += '<button class="btn" data-act="unDraw">🃏 카드 1장 뽑기' + (s.drawStack > 0 ? ' (+' + s.drawStack + ' 받기)' : '') + '</button>';
+    else h += '<button class="btn" data-act="unPass">⏭ 턴 넘기기</button>';
+    h += '</div>';
+    if (s.drawStack > 0) h += '<p class="small-note mt6">+' + s.drawStack + '를 받기 싫으면 낼 수 있는 +2/+4 카드로 스택하세요! (스택 ' + (s.stacking ? 'ON' : 'OFF') + ')</p>';
+  } else if (s.phase === 'play') {
+    h += '<p class="felt-note center mt6">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+  }
+  h += '</div>';
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-6).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 16. 카지노 다이스 (라스베가스) ---------------- */
+function viewCasino(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var myTurn = !s.over && s.turn === seat && (s.phase === 'roll' || s.phase === 'place');
+  var h = '';
+  h += '<div class="turn-bar"><span class="grow">🎰 카지노 다이스 · 라운드 ' + s.round + '/' + s.maxRounds + '</span><span class="sub">' +
+    (s.over ? '게임 종료' : s.phase === 'roundEnd' ? '라운드 정산' : myTurn ? '👉 내 차례' : esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 주사위 굴리는 중…' : ' 차례')) + '</span></div>';
+  h += '<div class="player-pills">';
+  for (var i = 0; i < s.n; i++) {
+    h += '<span class="ppill' + (s.turn === i && !s.over && s.phase !== 'roundEnd' ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (room.seatBots[i] ? ' 🤖' : '') + (i === seat ? ' <b>(나)</b>' : '') +
+      ' · 🎲' + s.diceLeft[i] + ' · 💰' + s.money[i] + '만</span>';
+  }
+  h += '</div>';
+  if (s.over || s.phase === 'result') {
+    var order = s.names.map(function (n2, i2) { return { i: i2, n: n2, m: s.money[i2] }; }).sort(function (a, b) { return b.m - a.m; });
+    h += '<div class="result-box"><h3>🏆 우승: ' + s.result.winners.map(function (w) { return esc(s.names[w]); }).join(', ') + '</h3><div class="rs-msg">최종 상금 ' + s.result.max + '만원!</div>' +
+      '<table class="res-table"><tr><th>순위</th><th>이름</th><th class="num">총 상금</th></tr>' + order.map(function (r, k) {
+        var win = s.result.winners.indexOf(r.i) >= 0;
+        return '<tr class="' + (win ? 'win' : '') + '"><td>' + (win ? '🏆' : (k + 1)) + '</td><td>' + pdot(r.i) + ' ' + esc(r.n) + '</td><td class="num"><b>' + r.m + '만</b></td></tr>';
+      }).join('') + '</table></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    return h;
+  }
+  if (s.phase === 'roundEnd' && s.lastRound) {
+    var lr = s.lastRound;
+    h += '<div class="result-box"><h3>라운드 ' + lr.round + ' 정산</h3><div class="rs-msg">' + s.names.map(function (nm, i3) { return esc(nm) + ' +' + lr.gains[i3] + '만'; }).join(' · ') + '</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="caNextRound">🔄 라운드 ' + (s.round + 1) + ' 시작</button></div>'
+      : '<p class="felt-note center">방장이 다음 라운드를 시작해요.</p>';
+  }
+  h += '<div class="panel"><div class="panel-head"><h3>카지노 6곳</h3><span class="sub">동률은 상쇄 · 최다 주사위가 지폐 독식</span></div><div class="ca-grid">';
+  for (var c = 0; c < 6; c++) {
+    var cs = s.casinos[c];
+    h += '<div class="ca-box"><div class="ca-head"><span class="ca-num">' + cs.num + '🎲</span><span class="ca-bills">' + cs.bills.map(function (b) { return '<span class="ca-bill">' + b.v + '만</span>'; }).join('') + '</span></div><div class="ca-dice">';
+    var any = false;
+    for (var p = 0; p < s.n; p++) {
+      if (!cs.counts[p]) continue;
+      any = true;
+      h += '<span class="ca-count">' + pdot(p) + ' ×' + cs.counts[p] + '</span>';
+    }
+    if (!any) h += '<span class="small-note">아직 없음</span>';
+    h += '</div>';
+    if (s.phase === 'roundEnd' && s.lastRound) {
+      var pr = s.lastRound.per[c];
+      if (pr.winner >= 0) h += '<div class="small-note" style="color:#9a6414;font-weight:800">🏆 ' + esc(s.names[pr.winner]) + ' +' + pr.amount + '만' + (pr.tiedOut.length ? ' (동률 상쇄: ' + pr.tiedOut.map(function (x) { return esc(s.names[x]); }).join(', ') + ')' : '') + '</div>';
+      else h += '<div class="small-note" style="font-weight:800">' + (pr.tiedOut.length ? '⚖️ 동률 상쇄로 수령자 없음' : '수령자 없음') + '</div>';
+    }
+    h += '</div>';
+  }
+  h += '</div></div>';
+  h += '<div class="panel"><div class="panel-head"><h3>내 주사위 (' + s.diceLeft[seat] + '개 남음)</h3><span class="sub">' +
+    (myTurn ? (s.phase === 'roll' ? '남은 주사위를 모두 굴리세요' : '눈 하나를 골라 같은 눈을 모두 배치!') : '') + '</span></div>';
+  if (s.phase === 'place' && s.turn === seat) {
+    h += '<div class="ca-rolled">';
+    s.rolled.forEach(function (f) { h += dieHtml(f); });
+    h += '</div><div class="row center mt6">';
+    var faces = {};
+    s.rolled.forEach(function (f) { faces[f] = (faces[f] || 0) + 1; });
+    Object.keys(faces).sort(function (a, b) { return a - b; }).forEach(function (f) {
+      h += '<button class="btn sm amber" data-act="caPlace" data-f="' + f + '">' + f + '번 카지노에 ×' + faces[f] + ' 배치</button>';
+    });
+    h += '</div>';
+  } else if (myTurn && s.phase === 'roll') {
+    h += '<button class="btn amber big block" data-act="caRoll">🎲 주사위 ' + s.diceLeft[seat] + '개 굴리기</button>';
+  } else if (s.phase !== 'roundEnd') {
+    h += '<p class="felt-note center">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 주사위 굴리는 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+  }
+  h += '</div>';
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-5).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 17. 비밀 코드 (다빈치 코드) ---------------- */
+function viewCode(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var myTurn = !s.over && s.turn === seat;
+  var h = '';
+  h += '<div class="turn-bar"><span class="grow">🔐 비밀 코드 · ' + (s.over ? '게임 종료' : myTurn ? (s.phase === 'draw' ? '👉 내 차례 — 흑/백 타일 뽑기' : '👉 내 차례 — 상대 타일 추리') : esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 차례')) +
+    '</span><span class="sub">흑 ' + s.blackCount + ' · 백 ' + s.whiteCount + ' 남음</span></div>';
+  h += '<div class="player-pills">';
+  for (var i = 0; i < s.n; i++) {
+    h += '<span class="ppill' + (s.turn === i && !s.over ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (room.seatBots[i] ? ' 🤖' : '') + (i === seat ? ' <b>(나)</b>' : '') + (s.out[i] ? ' ☠️' : '') + '</span>';
+  }
+  h += '</div>';
+  if (s.over) {
+    h += '<div class="result-box"><h3>🏆 ' + esc(s.names[s.result.winner]) + ' 우승!</h3><div class="rs-msg">' + esc(s.result.reason) + '</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+  } else {
+    if (s.lastReveal) {
+      var lr = s.lastReveal;
+      if (lr.correct) h += '<div class="banner dark">🎯 ' + esc(s.names[lr.by]) + ' 적중! ' + esc(s.names[lr.target]) + ' 님의 [' + esc(lr.tile) + '] 공개 — 계속 추리하거나 멈추세요!</div>';
+      else h += '<div class="banner ruby">❌ ' + esc(s.names[lr.by]) + ' 틀림! 뽑은 타일 [' + esc(lr.tile || '없음') + '] 공개!</div>';
+    }
+  }
+  for (var p = 0; p < s.n; p++) {
+    var rack = s.racks[p] || [];
+    h += '<div class="panel cd-rack"><div class="panel-head"><h3>' + pdot(p) + ' ' + esc(s.names[p]) + (p === seat ? ' <b>(나)</b>' : '') + (s.out[p] ? ' ☠️ 탈락' : '') + '</h3><span class="sub">' + (p === seat ? '내 타일 — 오름차순(흑 < 백)' : '덮인 타일 ? · 공개된 타일만 숫자 보임') + '</span></div><div class="cd-tiles">';
+    rack.forEach(function (e, idx) {
+      var colCls = e.c === 'b' ? ' black' : ' white';
+      if (p === seat) {
+        h += '<div class="cd-tile' + colCls + (e.rev ? ' rev' : '') + '">' + (e.joker ? '—' : e.v) + '</div>';
+      } else if (e.rev) {
+        h += '<div class="cd-tile' + colCls + ' rev">' + (e.joker ? '—' : e.v) + '</div>';
+      } else {
+        var canSel = myTurn && s.phase === 'guess';
+        var sel = App.ui.cdTgt && App.ui.cdTgt.p === p && App.ui.cdTgt.i === idx;
+        h += '<button class="cd-tile' + colCls + ' hidden' + (sel ? ' sel' : '') + '" data-act="cdPick" data-p="' + p + '" data-i="' + idx + '"' + (canSel ? '' : ' disabled') + '>?</button>';
+      }
+    });
+    h += '</div></div>';
+  }
+  if (!s.over) {
+    if (myTurn) {
+      if (s.phase === 'draw') {
+        h += '<div class="panel"><div class="panel-head"><h3>타일 뽑기</h3><span class="sub">뽑은 타일은 내 손패에 비공개로 정렬 삽입</span></div><div class="row center">' +
+          '<button class="btn amber" data-act="cdDraw" data-p="b"' + (s.blackCount ? '' : ' disabled') + '>⬛ 흑 타일 뽑기 (' + s.blackCount + ')</button>' +
+          '<button class="btn" data-act="cdDraw" data-p="w"' + (s.whiteCount ? '' : ' disabled') + '>⬜ 백 타일 뽑기 (' + s.whiteCount + ')</button></div></div>';
+      } else {
+        var drawnTxt = '';
+        if (s.drawn != null && s.hands != null) {
+          var dt = BH.Code.tileOf(s.drawn);
+          drawnTxt = '이번 턴 뽑은 타일: <b>' + (dt.c === 'b' ? '⬛ 흑 ' : '⬜ 백 ') + (dt.joker ? '—' : dt.v) + '</b>';
+        }
+        h += '<div class="panel"><div class="panel-head"><h3>숫자 추리</h3><span class="sub">' + drawnTxt + '</span></div>';
+        if (App.ui.cdTgt) {
+          h += '<p class="small-note" style="font-weight:800">' + esc(s.names[App.ui.cdTgt.p]) + ' 님의 ' + (App.ui.cdTgt.i + 1) + '번째 타일 — 숫자를 고르세요 (0~11)</p><div class="row wrap center">';
+          for (var v = 0; v <= 11; v++) h += '<button class="btn sm" data-act="cdVal" data-v="' + v + '">' + v + '</button>';
+          h += '</div><button class="btn ghost sm mt6" data-act="cdCancel">취소</button>';
+        } else {
+          h += '<p class="small-note">상대의 덮인 타일(?)을 골라 숫자를 추측하세요. 맞히면 공개 & 계속, 틀리면 뽑은 타일이 공개돼요.</p>';
+        }
+        if (s.guessedRight) h += '<div class="row center mt10"><button class="btn amber" data-act="cdStop">✋ 여기서 멈추기</button></div>';
+        h += '</div>';
+      }
+    } else {
+      h += '<p class="felt-note center">' + esc(s.names[s.turn]) + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+    }
+  }
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-6).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 18. 체스 ---------------- */
+function chessPieceChar(pc) {
+  var W = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' };
+  var B = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  return pc[0] === 'w' ? W[pc[1]] : B[pc[1]];
+}
+function viewChess(room, s, seat) {
+  var C = BH.Chess;
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var myColor = seat === 0 ? 'w' : 'b';
+  var myTurn = !s.over && s.turn === myColor;
+  var h = '';
+  var chStatus = s.over ? '게임 종료' : myTurn ? ('👉 내 차례 (' + (myColor === 'w' ? '백' : '흑') + ')') : (esc(s.names[s.turn === 'w' ? 0 : 1]) + (room.seatBots[s.turn === 'w' ? 0 : 1] ? ' 🤖 생각 중…' : ' 차례'));
+  if (s.check && !s.over) chStatus += ' · <b style="color:#ffb4a2">체크!</b>';
+  h += '<div class="turn-bar"><span class="grow">♞ 체스 · ' + chStatus + '</span><span class="sub">' + esc(s.names[0]) + '(백) vs ' + esc(s.names[1]) + '(흑)</span></div>';
+  var legal = myTurn ? C.legalMoves(s, myColor) : [];
+  var sel = App.ui.chSel;
+  var targets = [];
+  if (sel != null) legal.forEach(function (m) { if (m.from === sel && targets.indexOf(m.to) < 0) targets.push(m.to); });
+  h += '<div class="ch-wrap"><div class="ch-board">';
+  for (var i = 0; i < 64; i++) {
+    var r = Math.floor(i / 8), c = i % 8;
+    var pc = s.board[i];
+    var cls = 'ch-sq ' + ((r + c) % 2 === 1 ? 'dark' : 'light');
+    if (s.lastMove && (s.lastMove.from === i || s.lastMove.to === i)) cls += ' last';
+    if (targets.indexOf(i) >= 0) cls += ' target';
+    if (sel === i) cls += ' sel';
+    if (s.check && pc && pc[0] === s.turn && pc[1] === 'K') cls += ' check';
+    var clickable = myTurn && ((pc && pc[0] === myColor) || targets.indexOf(i) >= 0);
+    h += '<button class="' + cls + '" data-act="chSq" data-i="' + i + '"' + (clickable ? '' : ' disabled') + '>' + (pc ? chessPieceChar(pc) : '') + '</button>';
+  }
+  h += '</div></div>';
+  if (s.over) {
+    var r2 = s.result;
+    h += '<div class="result-box"><h3>' + (r2.winner ? '🏆 ' + esc(s.names[r2.winnerSeat]) + ' (' + (r2.winner === 'w' ? '백' : '흑') + ') 승리!' : '🤝 무승부') + '</h3><div class="rs-msg">' + esc(r2.reason) + '</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+  } else if (App.ui.chPromo) {
+    var pr = App.ui.chPromo;
+    h += '<div class="panel"><div class="panel-head"><h3>♕ 폰 승격 — 기물을 고르세요</h3><span class="sub">' + BH.Chess.sqName(pr.to) + ' 도착</span></div><div class="row center">';
+    [['q', '퀸 ♕'], ['r', '룩 ♖'], ['b', '비숍 ♗'], ['n', '나이트 ♘']].forEach(function (pp) {
+      h += '<button class="btn amber" data-act="chPromo" data-p="' + pp[0] + '">' + pp[1] + '</button>';
+    });
+    h += '<button class="btn ghost sm" data-act="chPromoCancel">취소</button></div></div>';
+  } else if (myTurn) {
+    h += '<p class="felt-note center mt6">' + (sel != null ? '초록 칸 중 이동할 곳을 고르세요.' : '내 기물(' + (myColor === 'w' ? '백' : '흑') + ')을 골라 이동하세요.') + '</p>';
+  } else {
+    h += '<p class="felt-note center mt6">' + esc(s.names[s.turn === 'w' ? 0 : 1]) + (room.seatBots[s.turn === 'w' ? 0 : 1] ? ' 🤖 생각 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+  }
+  h += '<div class="panel"><div class="panel-head"><h3>기보</h3><span class="sub">' + s.history.length + '수</span></div><div class="ch-moves">' +
+    (s.history.length ? s.history.map(function (mv, k) { return '<span class="ch-mv">' + (k % 2 === 0 ? (k / 2 + 1) + '.' : '') + esc(mv.san) + '</span>'; }).join(' ') : '<span class="small-note">아직 이동 없음</span>') + '</div></div>';
+  return h;
+}
+
 /* =====================================================================
    EVENTS
    ===================================================================== */
@@ -2051,6 +2456,7 @@ function onClick(e) {
     var k = el.getAttribute('data-k'), v = el.getAttribute('data-v');
     var patch = {};
     if (k === 'liarCount' || k === 'timerSec' || k === 'spyCount' || k === 'goal') patch[k] = +v;
+    else if (k === 'stacking' || k === 'joker') patch[k] = v === '1';
     else patch.topic = v;
     lobbyMut(function (rm) { return BH_ROOM.updateSetup(rm, me.id, patch); });
     return;
@@ -2308,6 +2714,107 @@ function onClick(e) {
   if (actName === 'mfCancel') { App.ui.mfCard = null; render(); return; }
   if (actName === 'mfCounter') { act({ type: 'respond', card: +el.getAttribute('data-c') }); return; }
   if (actName === 'mfPassResp') { act({ type: 'passResponse' }); return; }
+
+  /* ---- 14. 벌레 포커 ---- */
+  if (actName === 'rqPick') {
+    var rqi = +el.getAttribute('data-i');
+    var rqP = BH.projectForPlayer('roach', room.state, seat);
+    var rqHand = rqP.hands[seat] || [];
+    App.ui.rqCard = rqi;
+    if (rqHand[rqi] != null) App.ui.rqClaim = rqHand[rqi];
+    sfx('tap'); render(); return;
+  }
+  if (actName === 'rqTarget') { App.ui.rqTo = +el.getAttribute('data-t'); sfx('tap'); render(); return; }
+  if (actName === 'rqClaim') { App.ui.rqClaim = +el.getAttribute('data-v'); sfx('tap'); render(); return; }
+  if (actName === 'rqSubmit') {
+    var rqP2 = BH.projectForPlayer('roach', room.state, seat);
+    var rqHand2 = rqP2.hands[seat] || [];
+    if (App.ui.rqCard == null || rqHand2[App.ui.rqCard] == null || App.ui.rqTo == null || App.ui.rqClaim == null) return;
+    act({ type: 'pass', card: rqHand2[App.ui.rqCard], to: App.ui.rqTo, claim: App.ui.rqClaim }).then(function (out) {
+      if (out && out.ok) { App.ui.rqCard = null; App.ui.rqTo = null; App.ui.rqClaim = null; render(); }
+    });
+    return;
+  }
+  if (actName === 'rqPeek') { act({ type: 'peek' }); return; }
+  if (actName === 'rqJudge') { act({ type: 'judge', call: el.getAttribute('data-v') }); return; }
+  if (actName === 'rqPassTo') { App.ui.rqTo = +el.getAttribute('data-t'); sfx('tap'); render(); return; }
+  if (actName === 'rqPassClaim') { App.ui.rqClaim = +el.getAttribute('data-v'); sfx('tap'); render(); return; }
+  if (actName === 'rqPassOn') {
+    if (App.ui.rqTo == null || App.ui.rqClaim == null) return;
+    act({ type: 'passOn', to: App.ui.rqTo, claim: App.ui.rqClaim }).then(function (out) {
+      if (out && out.ok) { App.ui.rqTo = null; App.ui.rqClaim = null; render(); }
+    });
+    return;
+  }
+
+  /* ---- 15. 컬러 원카드 ---- */
+  if (actName === 'unPick') {
+    var unc = +el.getAttribute('data-c');
+    if (BH.Uno.cardOf(unc).c === 4) { App.ui.unoSel = unc; App.ui.unoColor = null; sfx('tap'); render(); return; }
+    App.ui.unoSel = null;
+    act({ type: 'play', card: unc, declare: App.ui.unoDeclare });
+    return;
+  }
+  if (actName === 'unColor') { App.ui.unoColor = +el.getAttribute('data-v'); sfx('tap'); render(); return; }
+  if (actName === 'unPlayWild') {
+    if (App.ui.unoSel == null || App.ui.unoColor == null) return;
+    var ucw = App.ui.unoSel, ucc = App.ui.unoColor;
+    App.ui.unoSel = null; App.ui.unoColor = null;
+    act({ type: 'play', card: ucw, color: ucc, declare: App.ui.unoDeclare });
+    return;
+  }
+  if (actName === 'unCancel') { App.ui.unoSel = null; App.ui.unoColor = null; render(); return; }
+  if (actName === 'unDraw') { act({ type: 'draw' }); return; }
+  if (actName === 'unPass') { act({ type: 'pass' }); return; }
+  if (actName === 'unUno') { act({ type: 'declareUno' }); return; }
+  if (actName === 'unCatch') { act({ type: 'catchUno' }); return; }
+
+  /* ---- 16. 카지노 다이스 ---- */
+  if (actName === 'caRoll') { act({ type: 'roll' }); return; }
+  if (actName === 'caPlace') { act({ type: 'place', face: +el.getAttribute('data-f') }); return; }
+  if (actName === 'caNextRound') { act({ type: 'nextRound' }); return; }
+
+  /* ---- 17. 비밀 코드 ---- */
+  if (actName === 'cdDraw') { act({ type: 'draw', pile: el.getAttribute('data-p') }); return; }
+  if (actName === 'cdPick') { App.ui.cdTgt = { p: +el.getAttribute('data-p'), i: +el.getAttribute('data-i') }; sfx('tap'); render(); return; }
+  if (actName === 'cdCancel') { App.ui.cdTgt = null; render(); return; }
+  if (actName === 'cdVal') {
+    var cdv = App.ui.cdTgt;
+    if (!cdv) return;
+    App.ui.cdTgt = null;
+    act({ type: 'guess', target: cdv.p, idx: cdv.i, value: +el.getAttribute('data-v') });
+    return;
+  }
+  if (actName === 'cdStop') { App.ui.cdTgt = null; act({ type: 'stop' }); return; }
+
+  /* ---- 18. 체스 ---- */
+  if (actName === 'chSq') {
+    var chI = +el.getAttribute('data-i');
+    var st8 = room.state;
+    var myC = seat === 0 ? 'w' : 'b';
+    var pc8 = st8.board[chI];
+    if (pc8 && pc8[0] === myC) {
+      App.ui.chSel = (App.ui.chSel === chI) ? null : chI;
+      App.ui.chPromo = null;
+      sfx('tap'); render(); return;
+    }
+    if (App.ui.chSel == null) return;
+    var moves8 = BH.Chess.legalMoves(st8, myC).filter(function (m) { return m.from === App.ui.chSel && m.to === chI; });
+    if (!moves8.length) return;
+    if (moves8.some(function (m) { return !!m.promo; })) { App.ui.chPromo = { from: App.ui.chSel, to: chI }; sfx('tap'); render(); return; }
+    var cf = App.ui.chSel, ct = chI;
+    App.ui.chSel = null; App.ui.chPromo = null;
+    act({ type: 'move', from: cf, to: ct });
+    return;
+  }
+  if (actName === 'chPromo') {
+    var cpp = App.ui.chPromo;
+    if (!cpp) return;
+    App.ui.chPromo = null; App.ui.chSel = null;
+    act({ type: 'move', from: cpp.from, to: cpp.to, promo: el.getAttribute('data-p') });
+    return;
+  }
+  if (actName === 'chPromoCancel') { App.ui.chPromo = null; render(); return; }
 }
 
 var composing = false;
@@ -2325,6 +2832,7 @@ function onInput(e) {
     App.enter.code = v; return;
   }
   if (chg === 'guess') { App.ui.guess = el.value; return; }
+  if (chg === 'unoDeclare') { App.ui.unoDeclare = !!el.checked; return; }
   if (chg === 'liarFool') {
     var fv = el.checked;
     lobbyMut(function (rm) { return BH_ROOM.updateSetup(rm, App.me.id, { foolMode: fv }); });

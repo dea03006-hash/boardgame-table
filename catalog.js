@@ -1,5 +1,5 @@
 /* =====================================================================
-   CATALOG — single source of truth for the game catalog (13 games) and
+   CATALOG — single source of truth for the game catalog (18 games) and
    the pure search / genre / player-count filter used by BOTH the home
    screen and the lobby game-select screen.
    Works in the browser (window.BH_CATALOG) and in Node (module.exports).
@@ -106,6 +106,41 @@
       intro: '카드를 뽑고 뺏고 버리며 손패를 정확히 10장으로 맞추는 코믹 카드 배틀! 함정과 반격이 날아다닌다.',
       desc: '머핀 타임(Muffin Time) 방식 · 행동·함정·반격 38종 카드 · 10장 선언 → 한 바퀴 버티면 우승!',
       tags: ['머핀', '머핀타임', '머핀 타임', '컵케이크', '컵케이크 타임', '파티', '카드', '함정', '반격', '병맛']
+    },
+    {
+      key: 'roach', name: '벌레 포커', emoji: '🪳', min: 1, max: 6, bots: true, minutes: 15,
+      genre: 'bluff', genreName: '블러핑·심리', isNew: true,
+      intro: '손에 든 벌레를 "이건 OOO이야"라고 속여 넘기고, 받은 사람은 진짜/거짓을 판정하거나 몰래 보고 다시 넘긴다!',
+      desc: '바퀴벌레 포커 방식 · 8종 벌레 × 8장 = 64장 · 같은 벌레 4장을 모으면 패배',
+      tags: ['바퀴벌레', '바퀴벌레 포커', '벌레', '벌레 포커', '왈도쿤', '포커', '블러핑', '심리', '카드', '파티']
+    },
+    {
+      key: 'uno', name: '컬러 원카드', emoji: '🌈', min: 1, max: 10, bots: true, minutes: 15,
+      genre: 'strategy', genreName: '전략·카드', isNew: true,
+      intro: '같은 색·숫자·기호로 이어 내며 손패를 먼저 털어내는 4색 카드 배틀! +2/+4 스택과 원카드 외치기까지',
+      desc: '우노(Uno) 방식 · 4색 0~9·스킵·리버스·+2·와일드·+4 · 원카드 선언 · +2/+4 누적 스택',
+      tags: ['우노', 'uno', '원카드', '컬러', '카드', '왈도쿤', '파티', '전략']
+    },
+    {
+      key: 'casino', name: '카지노 다이스', emoji: '🎰', min: 1, max: 6, bots: true, minutes: 20,
+      genre: 'board', genreName: '보드·주사위', isNew: true,
+      intro: '주사위 8개를 굴려 1~6번 카지노에 배치하고, 동률은 상쇄! 가장 많은 지폐를 모아라',
+      desc: '라스베가스(Las Vegas) 방식 · 주사위 8개 · 6곳 카지노 지폐 · 4라운드 · 동률 상쇄 후 독식',
+      tags: ['라스베가스', '카지노', '주사위', '다이스', '왈도쿤', '보드', '전략']
+    },
+    {
+      key: 'code', name: '비밀 코드', emoji: '🔐', min: 1, max: 4, bots: true, minutes: 15,
+      genre: 'deduce', genreName: '추리·파티', isNew: true,
+      intro: '흑·백 0~11 타일을 정렬해 숨기고, 상대의 덮인 타일 숫자를 맞혀 모두 공개시키는 숫자 추리',
+      desc: '다빈치 코드 방식 · 흑/백 0~11 24장 · 자동 오름차순 정렬 · 맞히면 공개+계속, 틀리면 뽑은 타일 공개',
+      tags: ['다빈치 코드', '다빈치', '코드', '숫자', '추리', '파티', '전략']
+    },
+    {
+      key: 'chess', name: '체스', emoji: '♞', min: 1, max: 2, bots: true, minutes: 20,
+      genre: 'board', genreName: '보드·주사위', isNew: true,
+      intro: '8×8 판에서 모든 기물의 합법수를 겨루는 정통 체스 — 캐슬링·앙파상·프로모션 완비',
+      desc: '체스(Chess) 방식 · 체크/체크메이트/스테일메이트 · 캐슬링·앙파상·승격 · 3회 동형/50수 무승부',
+      tags: ['체스', 'chess', '2인', '보드', '전략', '킹', '퀸']
     }
   ];
 
