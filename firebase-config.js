@@ -16,8 +16,8 @@
 window.BH_FIREBASE_CONFIG = {
   apiKey: '',
   authDomain: '',
-  databaseURL: '',   // ← 이 값이 채워지면 자동으로 Firebase 온라인 모드로 켜져요
-  projectId: '',
+  databaseURL: 'https://boardgame-table-default-rtdb.asia-southeast1.firebasedatabase.app',   // ← 이 값이 채워지면 자동으로 Firebase 온라인 모드로 켜져요
+  projectId: 'boardgame-table',
   appId: ''
 };
 
