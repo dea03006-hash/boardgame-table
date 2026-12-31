@@ -137,7 +137,8 @@ var App = {
   code: null, room: null, me: null, joined: false,
   enter: { name: '', code: '' },
   ui: freshUi(),
-  unsub: null, botTimer: null, botFailRev: -1, timers: {}
+  unsub: null, botTimer: null, botFailRev: -1, timers: {},
+  quickBusy: false, starting: false, renderError: null, healError: null
 };
 
 /* ---------------- device identity (per-tab token, per-device memory) ---------------- */
@@ -244,7 +245,7 @@ function act(action) {
     return out;
   });
 }
-function lobbyMut(fn) {
+function lobbyMut(fn, opts) {
   if (!App.room || !App.me) return Promise.resolve(null);
   var err = null;
   return BHTransport.updateRoom(App.code, function (room) {
@@ -255,7 +256,12 @@ function lobbyMut(fn) {
     if (r.remove) return { __remove: true };
     return r.room;
   }).then(function (out) {
-    if (err) { toast(err); sfx('err'); }
+    if (out && out.ok && out.room) onRoom(out.room); /* 쓰기 성공 즉시 반영 (구독 에코를 기다리지 않음) */
+    if (err) {
+      /* 이미 다른 요청(재시도 포함)으로 게임이 시작된 경우 — 에러 대신 현재 방을 보여 준다 */
+      if (opts && opts.skipIfPlaying && App.room && App.room.status === 'playing') return out;
+      toast(err); sfx('err');
+    }
     else if (out && out.aborted && out.error) toast(out.error);
     else if (out && out.ok) sfx('tap');
     return out;
@@ -267,9 +273,22 @@ function enterRoomFlow(code) {
   if (App.unsub) { try { App.unsub(); } catch (e) {} App.unsub = null; }
   if (App.botTimer) { clearTimeout(App.botTimer); App.botTimer = null; }
   App.code = code; App.room = null; App.joined = false; App.me = null;
-  App.botFailRev = -1; App.timers = {}; App.ui = freshUi();
+  App.botFailRev = -1; App.timers = {}; App.ui = freshUi(); App.starting = false;
   App.unsub = BHTransport.subscribe(code, onRoom);
   render();
+}
+/* ---------------- Firebase RTDB 왕복 복원 (null·빈 배열 소실 → 상태 복구) ---------------- */
+function healRoomData(room) {
+  if (!room || !room.state || !room.gameKey) return room;
+  if (typeof BH === 'undefined' || !BH.healRoomState) return room;
+  try {
+    var healed = BH.healRoomState(room.gameKey, room.state, room.stateShape);
+    if (healed) room.state = healed;
+    App.healError = null;
+  } catch (e) {
+    App.healError = room.gameKey + ' 상태 복원 오류: ' + (e && e.message);
+  }
+  return room;
 }
 function onRoom(room) {
   if (!room) {
@@ -279,6 +298,9 @@ function onRoom(room) {
     render();
     return;
   }
+  room = healRoomData(room);
+  /* 늦게 도착한 옛 스냅샷(rev가 더 작음)이 이미 반영한 최신 화면을 되돌리지 않게 한다 */
+  if (App.room && typeof App.room.rev === 'number' && typeof room.rev === 'number' && App.room.code === room.code && room.rev < App.room.rev) return;
   // drop tokens of players? (UI never renders tokens)
   var prev = App.room;
   App.room = room;
@@ -305,8 +327,7 @@ function onRoom(room) {
   if (App.joined && room.status === 'playing') scheduleBot();
 }
 function onRoomChanged(prev, room) {
-  App.ui.confirmRestart = false;
-  if (prev.gameKey !== room.gameKey || prev.status !== room.status) { App.ui = freshUi(); return; }
+  if (prev.gameKey !== room.gameKey || prev.status !== room.status) { App.ui.confirmRestart = false; App.ui = freshUi(); return; }
   if (turnSig(prev) !== turnSig(room)) {
     App.ui.selTokens = []; App.ui.selCard = null; App.ui.twSel = [];
     App.ui.lbSel = []; App.ui.ctAct = ''; App.ui.ctKeep = []; App.ui.ltSel = null; App.ui.mfCard = null;
@@ -356,6 +377,73 @@ function createFlow() {
     enterRoomFlow(code);
   });
 }
+/* ---------------- one-click quick play (home game cards) ---------------- */
+function quickPlay(gameKey) {
+  if (App.quickBusy) return;
+  var g = null;
+  if (window.BH_CATALOG && BH_CATALOG.GAMES) {
+    for (var i = 0; i < BH_CATALOG.GAMES.length; i++) if (BH_CATALOG.GAMES[i].key === gameKey) { g = BH_CATALOG.GAMES[i]; break; }
+  }
+  if (!g || !BH_ROOM.GAMES[gameKey]) { toast('없는 게임이에요.'); return; }
+  App.quickBusy = true;
+  sfx('tap');
+  toast('게임 준비 중…');
+  var name = BH_ROOM.cleanName(App.enter.name) || '플레이어';
+  App.enter.name = name; LS.set('bgh.online.name', name);
+  var code = BH_ROOM.genCode(), id = BH_ROOM.newId('p'), token = BH_ROOM.newToken();
+  var room = BH_ROOM.createRoom({ code: code, id: id, name: name, token: token });
+  BHTransport.createRoom(code, room).then(function (res) {
+    if (!res || !res.ok) {
+      App.quickBusy = false;
+      toast((res && res.error) || '방을 만들지 못했어요.');
+      return;
+    }
+    App.me = { id: id, token: token, name: name };
+    App.joined = true; App.enter.code = code;
+    rememberToken(code, token);
+    syncUrl(code);
+    enterRoomFlow(code);
+    if (!g.bots) {
+      /* 사람끼리만 하는 게임 → 대기실에서 해당 게임이 선택된 상태로 */
+      BHTransport.updateRoom(code, function (rm) {
+        if (!rm) return null;
+        var r = BH_ROOM.setGame(rm, id, gameKey);
+        return r.ok ? r.room : null;
+      }).then(function (out) {
+        App.quickBusy = false;
+        if (out && out.ok) toast('초대 링크를 복사해 디코 친구를 불러 오세요!');
+        else toast('대기실에서 게임을 골라 주세요.');
+      });
+      return;
+    }
+    /* 봇 게임 → 게임 선택 + AI 봇 자동 채우기 + 게임 시작까지 한 번에 */
+    var errMsg = null;
+    BHTransport.updateRoom(code, function (rm) {
+      errMsg = null;
+      if (!rm) { errMsg = '방이 없어요.'; return null; }
+      var r1 = BH_ROOM.setGame(rm, id, gameKey);
+      if (!r1.ok) { errMsg = r1.error; return null; }
+      var cur = r1.room, gg = BH_ROOM.GAMES[gameKey];
+      var target = Math.min(gg.max, Math.max(gg.min, gg.botTarget || gg.min));
+      while (cur.players.length < target) {
+        var rb = BH_ROOM.addBot(cur, id);
+        if (!rb.ok) break;
+        cur = rb.room;
+      }
+      var r2 = BH_ROOM.startGame(cur, id);
+      if (!r2.ok) { errMsg = r2.error; return null; }
+      return r2.room;
+    }).then(function (out) {
+      App.quickBusy = false;
+      if (out && out.ok) {
+        sfx('dice');
+        toast(g.name + ' 시작!');
+      } else {
+        toast((errMsg || (out && out.error) || '게임을 시작하지 못했어요.') + ' — 대기실에서 이어서 해 주세요.');
+      }
+    });
+  });
+}
 function joinFlow() {
   var code = BH_ROOM.normCode(App.enter.code);
   if (!BH_ROOM.validCode(code)) { toast('방 코드는 영문·숫자 4~6자리예요 (예: ABCD)'); return; }
@@ -390,7 +478,7 @@ function syncUrl(code) {
 function goHome() {
   if (App.unsub) { try { App.unsub(); } catch (e) {} App.unsub = null; }
   if (App.botTimer) { clearTimeout(App.botTimer); App.botTimer = null; }
-  App.code = null; App.room = null; App.me = null; App.joined = false; App.timers = {}; App.ui = freshUi();
+  App.code = null; App.room = null; App.me = null; App.joined = false; App.timers = {}; App.ui = freshUi(); App.starting = false;
   try { history.replaceState(null, '', location.pathname + (location.search.indexOf('mode=local') >= 0 ? '?mode=local' : '')); } catch (e) {}
   render();
 }
@@ -466,12 +554,22 @@ function render() {
   var ae = document.activeElement;
   var keep = (ae && ae.id) ? { id: ae.id, v: ae.value, s: ae.selectionStart, e: ae.selectionEnd } : null;
   var html;
-  if (!App.booted) html = '<div class="wait-note">연결 중…</div>';
-  else if (!App.code) html = viewHome();
-  else if (!App.room) html = viewNoRoom();
-  else if (!App.joined) html = viewJoin();
-  else if (App.room.status === 'lobby') html = viewLobby();
-  else html = viewGame();
+  try {
+    if (!App.booted) html = '<div class="wait-note">연결 중…</div>';
+    else if (!App.code) html = viewHome();
+    else if (!App.room) html = viewNoRoom();
+    else if (!App.joined) html = viewJoin();
+    else if (App.room.status === 'lobby') html = viewLobby();
+    else html = viewGame();
+    App.renderError = null;
+  } catch (e) {
+    App.renderError = (e && e.message) || String(e);
+    try { if (window.console && console.warn) console.warn('[render]', e); } catch (e0) {}
+    html = '<section class="panel" id="renderError"><div class="panel-head"><h3>⚠️ 화면을 그리지 못했어요</h3><span class="sub">' + esc((App.room && App.room.gameKey) || '') + '</span></div>' +
+      '<p class="small-note">게임은 계속 진행 중이에요. 새로고침하거나 처음으로 돌아가 주세요.</p>' +
+      '<p class="small-note" style="overflow-wrap:anywhere"><b>오류:</b> ' + esc(App.renderError) + '</p>' +
+      '<div class="row mt10"><button class="btn amber" data-act="reloadNow">🔄 새로고침</button><button class="btn" data-act="home">🏠 처음으로</button></div></section>';
+  }
   scr.innerHTML = html;
   if (keep) {
     var el = document.getElementById(keep.id);
@@ -499,13 +597,15 @@ function catalogMetaHtml(g) {
     '<span class="gcard-bots' + (g.bots ? ' on' : '') + '">' + (g.bots ? '🤖 봇 가능' : '👥 사람만') + '</span></div>';
 }
 function homeCatalogCardHtml(g) {
+  var cta = g.bots ? '▶ 봇이랑 바로 시작' : '🎉 방 만들고 초대하기';
   return '<div class="gcard home-gcard">' + (g.isNew ? '<span class="gcard-new">NEW</span>' : '') +
-    '<div class="gcard-main static">' +
+    '<button type="button" class="gcard-main" data-act="quickPlay" data-game="' + esc(g.key) + '" aria-label="' + esc(g.name) + ' — ' + cta + '">' +
     '<div class="gcard-top"><span class="gcard-emoji">' + g.emoji + '</span><span class="gcard-name">' + esc(g.name) + '</span></div>' +
     catalogMetaHtml(g) +
     '<span class="gcard-desc">' + esc(g.intro) + '</span>' +
     '<span class="gcard-info">⏱ ' + g.minutes + '분 · ' + esc(g.desc) + '</span>' +
-    '</div></div>';
+    '<span class="gcard-cta' + (g.bots ? ' bots' : ' guests') + '">' + cta + '</span>' +
+    '</button></div>';
 }
 function homeCatalogHtml() {
   var ui = App.ui;
@@ -541,6 +641,7 @@ function viewHome() {
   h += '<section class="panel"><div class="panel-head"><h3>방 만들기</h3><span class="sub">내가 방장</span></div>' +
     '<div class="row" style="margin-bottom:8px"><input class="input" id="homeName" data-chg="homeName" maxlength="12" placeholder="닉네임 (최대 12자)" value="' + esc(App.enter.name) + '" autocomplete="off"></div>' +
     '<button class="btn amber big block" data-act="createRoom">🎉 방 만들기</button>' +
+    '<button class="btn bot-quick big block mt10" data-act="botQuickScroll">🤖 혼자 봇이랑 바로 하기</button>' +
     '<p class="small-note mt6">4자리 방 코드와 초대 링크가 바로 만들어져요.</p></section>';
   h += '<section class="panel"><div class="panel-head"><h3>방 코드로 입장</h3><span class="sub">4~6자리</span></div>' +
     '<div class="row" style="margin-bottom:8px"><input class="input code-input" id="homeCode" data-chg="homeCode" maxlength="6" placeholder="ABCD" value="' + esc(App.enter.code) + '" autocomplete="off" autocapitalize="characters"></div>' +
@@ -604,15 +705,16 @@ function viewLobby() {
       (p.id === room.hostId ? '<span class="pbadge host">👑 방장</span>' : '') +
       (p.id === App.me.id ? '<span class="pbadge me">나</span>' : '') +
       (p.bot ? '<span class="pbadge bot">🤖 AI 봇</span>' : '') +
-      (!p.bot ? (p.ready ? '<span class="pbadge ready">✓ 준비 완료</span>' : '<span class="pbadge">… 준비 중</span>') : '') +
+      (!p.bot && p.id !== room.hostId ? (p.ready ? '<span class="pbadge ready">✓ 준비 완료</span>' : '<span class="pbadge">… 준비 중</span>') : '') +
       (host && p.bot ? '<span class="pact"><button class="btn sm" data-act="removeBot" data-id="' + esc(p.id) + '">빼기</button></span>' : '') +
       '</div>';
   });
   h += '</div><div class="row mt10">';
-  if (me && !me.bot) h += '<button class="btn ' + (me.ready ? '' : 'amber') + '" data-act="toggleReady">' + (me.ready ? '준비 취소' : '✓ 준비 완료') + '</button>';
+  if (me && !me.bot && !host) h += '<button class="btn ' + (me.ready ? '' : 'amber') + '" data-act="toggleReady">' + (me.ready ? '준비 취소' : '✓ 준비 완료') + '</button>';
   h += '<button class="btn" data-act="leaveRoom">🚪 나가기</button>';
   h += '</div>';
   if (host) {
+    h += '<p class="small-note mt6">👑 방장은 준비 버튼 없이 바로 <b>🚀 게임 시작</b>을 누르면 돼요. (함께 들어온 사람만 준비 완료를 누르면 됩니다)</p>';
     h += '<div class="row mt10"><button class="btn" data-act="addBot">🤖 AI 봇 하나 넣기</button>' +
       '<button class="btn" data-act="fillBots">🤖 AI 봇 채우기</button></div>' +
       '<p class="small-note mt6">AI 봇은 오목·오셀로·야추·보석 상인·성채의 도시·거짓말 주점·궁정 음모·비밀 편지·숫자 6줄·컵케이크 타임!·벌레 포커·컬러 원카드·카지노 다이스·비밀 코드·체스·세계일주 보드·타일 멜드·황야의 보안관·비밀 의회·국경 검문소·폭탄냥이·숫자 77에서 쓸 수 있어요. (라이어 게임·한밤의 늑대·스파이폴·탑텐 TV·어른들의 진실 질문은 사람끼리!)</p>';
@@ -631,9 +733,10 @@ function viewLobby() {
   var cs = BH_ROOM.canStart(room);
   h += '<section class="panel">';
   if (host) {
-    h += '<button class="btn amber big block" data-act="startGame"' + (cs.ok ? '' : ' disabled') + '>🚀 게임 시작' +
-      (room.gameKey ? ' · ' + BH_ROOM.GAMES[room.gameKey].name : '') + ' (' + n + '명)</button>';
-    if (!cs.ok) h += '<p class="small-note center mt6">⚠️ ' + esc(cs.error) + '</p>';
+    var starting = !!App.starting;
+    h += '<button class="btn amber big block" data-act="startGame"' + ((cs.ok && !starting) ? '' : ' disabled') + '>' +
+      (starting ? '⏳ 시작 중…' : ('🚀 게임 시작' + (room.gameKey ? ' · ' + BH_ROOM.GAMES[room.gameKey].name : '') + ' (' + n + '명)')) + '</button>';
+    if (!cs.ok && !starting) h += '<p class="small-note center mt6">⚠️ ' + esc(cs.error) + '</p>';
   } else {
     h += '<p class="wait-note">' + (room.gameKey ? '방장이 게임을 시작하길 기다리는 중…' : '방장이 게임을 고르길 기다리는 중…') + '</p>';
   }
@@ -3299,7 +3402,18 @@ function onClick(e) {
 
   /* ---- home / join ---- */
   if (actName === 'home') { goHome(); return; }
+  if (actName === 'reloadNow') { try { location.reload(); } catch (e) {} return; }
   if (actName === 'createRoom') { createFlow(); return; }
+  if (actName === 'quickPlay') { quickPlay(el.getAttribute('data-game')); return; }
+  if (actName === 'botQuickScroll') {
+    var hcat = document.getElementById('homeCatalog');
+    if (hcat) {
+      try { hcat.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { try { hcat.scrollIntoView(); } catch (e2) {} }
+    }
+    sfx('tap');
+    toast('원하는 게임 카드를 누르면 봇이랑 바로 시작돼요!');
+    return;
+  }
   if (actName === 'joinRoom') { joinFlow(); return; }
   if (actName === 'joinThisRoom') {
     var nm = BH_ROOM.cleanName(App.enter.name) || '플레이어';
@@ -3380,7 +3494,13 @@ function onClick(e) {
     return;
   }
   if (actName === 'startGame') {
-    lobbyMut(function (rm) { return BH_ROOM.startGame(rm, me.id); });
+    if (App.starting) return; /* 연타 가드 — 두 번째 클릭으로 '이미 게임이 진행 중' 오류가 뜨지 않게 */
+    App.starting = true;
+    sfx('tap'); render();
+    lobbyMut(function (rm) { return BH_ROOM.startGame(rm, App.me.id); }, { skipIfPlaying: true }).then(function () {
+      App.starting = false;
+      render();
+    });
     return;
   }
 

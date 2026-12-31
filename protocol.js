@@ -513,6 +513,7 @@
     var out = clone(room);
     out.status = 'playing';
     out.state = st;
+    if (B.shapeOfState) out.stateShape = B.shapeOfState(st);
     out.seatCount = st.n;
     out.seatNames = st.names ? st.names.slice() : names.slice();
     var sBots = new Array(st.n).fill(false);
@@ -546,7 +547,8 @@
     if (act.type === '__again') return again(room, actorId, rng);
     if (room.status !== 'playing' || !room.state) return fail('게임이 진행 중이 아니에요.');
     var state = room.state, key = room.gameKey;
-    if (B.normalizeGameState && (B.NORMALIZE_KEYS || ['worldtrip', 'tilemeld', 'sheriff']).indexOf(key) >= 0) state = B.normalizeGameState(key, state);
+    if (B.healRoomState) state = B.healRoomState(key, state, room.stateShape);
+    else if (B.normalizeGameState && (B.NORMALIZE_KEYS || ['worldtrip', 'tilemeld', 'sheriff']).indexOf(key) >= 0) state = B.normalizeGameState(key, state);
     var seat = actorSeat(room, state, actorId);
     if (seat < 0) return fail('플레이어를 찾을 수 없어요.');
     var synth = typeof actorId === 'string' && actorId.indexOf('botseat:') === 0;
@@ -1298,6 +1300,7 @@
     if (JSON.stringify(ns) === JSON.stringify(state)) return fail(msg || '상태가 바뀌지 않았어요.');
     var out = clone(room);
     out.state = ns;
+    if (B.shapeOfState) out.stateShape = B.shapeOfState(ns);
     out.lastEvent = { t: 'act', by: seat, type: act.type, at: Date.now() };
     touch(out, Date.now());
     return ok({ room: out });
@@ -1307,7 +1310,7 @@
   function restartToLobby(room, actorId) {
     if (!isHost(room, actorId)) return fail('방장만 새 게임을 준비할 수 있어요.');
     var out = clone(room);
-    out.status = 'lobby'; out.state = null; out.seatNames = null; out.seatBots = null; out.seatCount = 0;
+    out.status = 'lobby'; out.state = null; out.stateShape = null; out.seatNames = null; out.seatBots = null; out.seatCount = 0;
     out.players.forEach(function (p) { if (!p.bot) p.ready = false; });
     out.lastEvent = { t: 'restart', by: actorId, at: Date.now() };
     touch(out, Date.now());
@@ -1325,7 +1328,8 @@
   function nextBotStep(room) {
     if (!room || room.status !== 'playing' || !room.state) return null;
     var B = E(), s = room.state, key = room.gameKey, bots = room.seatBots || [];
-    if (B.normalizeGameState && (B.NORMALIZE_KEYS || ['worldtrip', 'tilemeld', 'sheriff']).indexOf(key) >= 0) s = B.normalizeGameState(key, s);
+    if (B.healRoomState) s = B.healRoomState(key, s, room.stateShape);
+    else if (B.normalizeGameState && (B.NORMALIZE_KEYS || ['worldtrip', 'tilemeld', 'sheriff']).indexOf(key) >= 0) s = B.normalizeGameState(key, s);
     var seatBot = function (i) { return !!bots[i]; };
     var actorFor = function (seat) {
       var p = room.players[seat];

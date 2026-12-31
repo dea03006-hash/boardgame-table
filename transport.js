@@ -145,6 +145,8 @@
      ================================================================= */
   var Firebase = (function () {
     var base = '';
+    var localDeliver = {}; /* 쓰기 성공 직후 같은 탭 구독자에게 즉시 반영 */
+    var etagMode = true;   /* GET에 X-Firebase-ETag:true 시도 (CORS preflight가 막히면 자동으로 끄고 계속) */
     function url(code) { return base + '/rooms/' + encodeURIComponent(code) + '.json'; }
     function parseText(t) {
       if (t == null) return null;
@@ -152,12 +154,25 @@
       if (t === '' || t === 'null') return null;
       try { return JSON.parse(t); } catch (e) { return null; }
     }
+    function fetchRaw(code, withEtag) {
+      var opts = { cache: 'no-store' };
+      if (withEtag) opts.headers = { 'X-Firebase-ETag': 'true' };
+      return fetch(url(code), opts);
+    }
     function fetchRoom(code) {
-      return fetch(url(code), { cache: 'no-store' }).then(function (res) {
+      var p = etagMode ? fetchRaw(code, true) : fetchRaw(code, false);
+      return p.catch(function (e) {
+        if (etagMode) { etagMode = false; return fetchRaw(code, false); }
+        throw e;
+      }).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         var etag = res.headers.get('ETag') || null;
         return res.text().then(function (t) { return { room: parseText(t), etag: etag }; });
       });
+    }
+    function pushLocal(code, room) {
+      var d = localDeliver[code];
+      if (d) { try { d(room); } catch (e) {} }
     }
     return {
       mode: 'firebase',
@@ -176,6 +191,7 @@
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(room)
           }).then(function (res) {
             if (!res.ok) return { ok: false, error: '방을 만들지 못했어요 (HTTP ' + res.status + '). Firebase 규칙·databaseURL을 확인해 주세요.' };
+            pushLocal(code, room);
             return { ok: true };
           });
         }).catch(function (e) {
@@ -190,7 +206,12 @@
             var cur = g.room;
             var next;
             try { next = mutator(clone(cur)); } catch (e) { return { ok: false, aborted: true, error: e.message, room: cur }; }
-            if (next == null) return { ok: false, aborted: true, room: cur };
+            if (next == null) {
+              /* 412/5xx 재시도 후 mutator가 거부된 경우: 먼저 쓴 쪽이 이미 반영했을 수 있으므로
+                 현재 방을 구독자에게 밀어 넣어 화면을 최신 상태로 맞춘다. */
+              if (attempts > 1) pushLocal(code, cur);
+              return { ok: false, aborted: true, room: cur };
+            }
             var headers = { 'Content-Type': 'application/json' };
             if (g.etag) headers['If-Match'] = g.etag;
             if (next.__remove) {
@@ -199,7 +220,7 @@
               });
             }
             return fetch(url(code), { method: 'PUT', headers: headers, body: JSON.stringify(next) }).then(function (res) {
-              if (res.ok) return { ok: true, room: next };
+              if (res.ok) { pushLocal(code, next); return { ok: true, room: next }; }
               if (res.status === 412 && attempts < 5) return tryOnce(); // someone else wrote first → re-read & re-apply
               if (res.status === 401 || res.status === 403) return { ok: false, aborted: true, error: 'Firebase 보안 규칙이 쓰기를 막았어요. database.rules.json을 올렸는지 확인해 주세요.' };
               if (res.status >= 500 && attempts < 3) return tryOnce();
@@ -212,12 +233,33 @@
         });
       },
       subscribe: function (code, cb) {
-        var closed = false, lastJson = null;
+        var closed = false, lastJson = null, lastRev = null, inflight = false;
+        /* Firestore/Firebase RTDB REST 스트림은 event: put / patch / keep-alive / cancel 이름 있는 이벤트로 보낸다.
+           lastJson은 콜백이 성공한 뒤에만 갱신해, 콜백 예외가 한 번 나도 다음 갱신에 다시 시도하게 한다.
+           rev는 단조 증가 — 늦게 도착한 폴링/초기 GET이 이미 반영한 최신 rev보다 작으면 무시한다. (구독은 방 코드별이라 코드가 바뀌면 새로 시작) */
         var deliver = function (room) {
+          if (room && typeof room.rev === 'number' && lastRev != null && room.rev < lastRev) return;
           var j = JSON.stringify(room);
           if (j === lastJson) return;
-          lastJson = j;
-          try { cb(room); } catch (e) {}
+          try {
+            cb(room);
+            lastJson = j;
+            if (room && typeof room.rev === 'number') lastRev = room.rev;
+          } catch (e) {
+            try { if (root.console && console.error) console.error('[BHTransport] room callback error:', e); } catch (e0) {}
+          }
+        };
+        localDeliver[code] = deliver;
+        var refresh = function () {
+          if (closed || inflight) return;
+          inflight = true;
+          fetchRoom(code).then(function (g) { inflight = false; if (!closed) { setStatus('online'); deliver(g.room); } })
+            .catch(function () { inflight = false; if (!closed) setStatus('reconnecting'); });
+        };
+        var refreshTimer = null;
+        var scheduleRefresh = function () {
+          if (closed || refreshTimer) return;
+          refreshTimer = setTimeout(function () { refreshTimer = null; refresh(); }, 30);
         };
         var es = null;
         try {
@@ -225,22 +267,29 @@
             es = new EventSource(url(code));
             es.onopen = function () { setStatus('online'); };
             es.onerror = function () { setStatus('reconnecting'); };
-            es.onmessage = function (ev) {
+            var onStream = function (ev) {
               var msg;
               try { msg = JSON.parse(ev.data); } catch (e) { return; }
-              if (msg && msg.path === '/') { setStatus('online'); deliver(msg.data == null ? null : msg.data); }
+              if (!msg) return;
+              setStatus('online');
+              if (msg.path === '/') deliver(msg.data == null ? null : msg.data);
+              else scheduleRefresh(); /* patch: 부분 갱신 → 즉시 다시 읽어 전체 반영 */
             };
+            if (es.addEventListener) {
+              es.addEventListener('put', onStream);
+              es.addEventListener('patch', onStream);
+              es.addEventListener('keep-alive', function () { setStatus('online'); });
+              es.addEventListener('cancel', function () { refresh(); });
+            }
+            es.onmessage = onStream; /* 이름 없는 메시지 구현도 대부 */
           }
         } catch (e) { es = null; }
-        var poll = setInterval(function () {
-          if (closed) return;
-          fetchRoom(code).then(function (g) { if (!closed) { setStatus('online'); deliver(g.room); } })
-            .catch(function () { if (!closed) setStatus('reconnecting'); });
-        }, 4000);
-        fetchRoom(code).then(function (g) { if (!closed) deliver(g.room); })
-          .catch(function () { if (!closed) setStatus('reconnecting'); });
+        var poll = setInterval(refresh, 4000);
+        refresh();
         return function () {
           closed = true; clearInterval(poll);
+          if (refreshTimer) clearTimeout(refreshTimer);
+          if (localDeliver[code] === deliver) delete localDeliver[code];
           if (es) { try { es.close(); } catch (e) {} }
         };
       }
