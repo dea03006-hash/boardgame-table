@@ -112,7 +112,13 @@ var GAME_INFO = {
   baduk:    { name: '바둑',      emoji: '🪨', tag: '2인',    desc: '활로·따내기·자충수·단패 금지 · 패스 2회 면적 집 계산 · ⚡ 9×9 · 👑 13×13(19×19 옵션)' },
   shogi:    { name: '쇼기',      emoji: '🎴', tag: '2인',    desc: '승격(성말)·잡은 말 손패 드롭(타기)·2보 금지 · ⚡ 5×5 미니 · 👑 9×9 정통' },
   skull:    { name: '스컬',      emoji: '💀', tag: '3~6인',  desc: '꽃 3 + 해골 1 · 깔기→입찰/패스→본인 스택 먼저 뒤집기 · 실패 시 1장 폐기 · ⚡ 1승 · 👑 2승' },
-  nothanks: { name: '노 땡스!',  emoji: '🎫', tag: '3~7인',  desc: '3~35 카드 · 칩으로 거절/받기 · 연속 숫자 최소만 점수 · 최저점 우승 · ⚡ 18장/칩 8 · 👑 24장/칩 11' }
+  nothanks: { name: '노 땡스!',  emoji: '🎫', tag: '3~7인',  desc: '3~35 카드 · 칩으로 거절/받기 · 연속 숫자 최소만 점수 · 최저점 우승 · ⚡ 18장/칩 8 · 👑 24장/칩 11' },
+  holdem:   { name: '텍사스 홀덤', emoji: '🃏', tag: '2~8인',  desc: '가상 칩 홀덤 · 홀카드 2 + 보드 5 · 폴드·체크·콜·레이즈·올인 · 사이드 팟' },
+  avalon:   { name: '아발론',      emoji: '🏰', tag: '5~10인', desc: '팀 지명 → 찬반 투표 → 퀘스트 성패(3승) · 멀린·퍼시벌·모르가나·암살자' },
+  mafia:    { name: '마피아',      emoji: '🕶️', tag: '4~10인', desc: '밤(공격·치료·조사) → 낮 토론·투표 → 승패 · 시민·마피아·의사·경찰' },
+  insider:  { name: '인사이더 게임', emoji: '🤫', tag: '4~8인',  desc: '제시어 추리 · 질문 → 정답 → 인사이더 지목 · 사람 전용' },
+  themind:  { name: '더 마인드',   emoji: '🧠', tag: '2~4인',  desc: '1~100 숫자 카드 오름차순 무언 제출 협동 · 목숨 · 수리검' },
+  wordpack: { name: '한국어 말놀이 통합팩', emoji: '🔤', tag: '1~10인', desc: '20가지 한국어 말놀이·퀴즈 · 5/10라운드 · 힌트/패스 · 봇 가능' }
 };
 var WW_ROLE_ORDER = ['wolf', 'minion', 'seer', 'robber', 'troublemaker', 'insomniac', 'hunter', 'tanner', 'villager'];
 var WW_NIGHT_INFO = {
@@ -135,7 +141,8 @@ function freshUi() {
     cdTgt: null, chSel: null, chPromo: null,
     tm: null, shSel: null, shDisc: [],
     sbSel: [], sbKind: null, sbBribe: 0, bcSel: null,
-    jgSel: null, sgSel: null, sgDrop: null
+    jgSel: null, sgSel: null, sgDrop: null,
+    avTeam: [], hmRaise: '', wpAnswer: '', wpMsg: '', maLast: '', inQuestion: '', inGuess: ''
   };
 }
 var App = {
@@ -280,6 +287,7 @@ function enterRoomFlow(code) {
   if (App.botTimer) { clearTimeout(App.botTimer); App.botTimer = null; }
   App.code = code; App.room = null; App.joined = false; App.me = null;
   App.botFailRev = -1; App.timers = {}; App.ui = freshUi(); App.starting = false;
+  syncBotDriver(null);
   App.unsub = BHTransport.subscribe(code, onRoom);
   render();
 }
@@ -331,6 +339,13 @@ function onRoom(room) {
   if (prev && prev.rev !== room.rev) onRoomChanged(prev, room);
   render();
   if (App.joined && room.status === 'playing') scheduleBot();
+  syncBotDriver(room);
+}
+/* 봇을 돌리는 방장 탭은 백그라운드에서도 폴링을 유지하도록 transport에 알린다 (SSE 절전 예외) */
+function syncBotDriver(room) {
+  if (!BHTransport || !BHTransport.setBotDriver) return;
+  var on = !!(room && App.joined && App.me && room.status === 'playing' && BH_ROOM.isHost(room, App.me.id));
+  BHTransport.setBotDriver(on);
 }
 function onRoomChanged(prev, room) {
   if (prev.gameKey !== room.gameKey || prev.status !== room.status) { App.ui.confirmRestart = false; App.ui = freshUi(); return; }
@@ -342,6 +357,7 @@ function onRoomChanged(prev, room) {
     App.ui.tm = null; App.ui.shSel = null; App.ui.shDisc = [];
     App.ui.sbSel = []; App.ui.sbKind = null; App.ui.sbBribe = 0; App.ui.bcSel = null;
     App.ui.jgSel = null; App.ui.sgSel = null; App.ui.sgDrop = null;
+    App.ui.avTeam = []; App.ui.hmRaise = '';
     var s = room.state;
     if (!s || s.phase !== 'guess') App.ui.guess = '';
     if (!s || s.phase !== 'spyGuess') App.ui.sfGuess = '';
@@ -492,6 +508,7 @@ function goHome() {
   if (App.unsub) { try { App.unsub(); } catch (e) {} App.unsub = null; }
   if (App.botTimer) { clearTimeout(App.botTimer); App.botTimer = null; }
   App.code = null; App.room = null; App.me = null; App.joined = false; App.timers = {}; App.ui = freshUi(); App.starting = false;
+  syncBotDriver(null);
   try { history.replaceState(null, '', location.pathname + (location.search.indexOf('mode=local') >= 0 ? '?mode=local' : '')); } catch (e) {}
   render();
 }
@@ -730,7 +747,7 @@ function viewLobby() {
     h += '<p class="small-note mt6">👑 방장은 준비 버튼 없이 바로 <b>🚀 게임 시작</b>을 누르면 돼요. (함께 들어온 사람만 준비 완료를 누르면 됩니다)</p>';
     h += '<div class="row mt10"><button class="btn" data-act="addBot">🤖 AI 봇 하나 넣기</button>' +
       '<button class="btn" data-act="fillBots">🤖 AI 봇 채우기</button></div>' +
-      '<p class="small-note mt6">AI 봇은 오목·오셀로·야추·보석 상인·성채의 도시·거짓말 주점·궁정 음모·비밀 편지·숫자 6줄·컵케이크 타임!·벌레 포커·컬러 원카드·카지노 다이스·비밀 코드·체스·세계일주 보드·타일 멜드·황야의 보안관·비밀 의회·국경 검문소·폭탄냥이·숫자 77·장기·바둑·쇼기·스컬·노 땡스!에서 쓸 수 있어요. (라이어 게임·한밤의 늑대·스파이폴·탑텐 TV·어른들의 진실 질문은 사람끼리!)</p>';
+      '<p class="small-note mt6">AI 봇은 오목·오셀로·야추·보석 상인·성채의 도시·거짓말 주점·궁정 음모·비밀 편지·숫자 6줄·컵케이크 타임!·벌레 포커·컬러 원카드·카지노 다이스·비밀 코드·체스·세계일주 보드·타일 멜드·황야의 보안관·비밀 의회·국경 검문소·폭탄냥이·숫자 77·장기·바둑·쇼기·스컬·노 땡스!·텍사스 홀덤·아발론·마피아·한국어 말놀이 통합팩에서 쓸 수 있어요. (라이어 게임·한밤의 늑대·스파이폴·탑텐 TV·어른들의 진실 질문·인사이더 게임·더 마인드는 사람끼리!)</p>';
   } else {
     h += '<p class="small-note mt6">방장이 게임을 고르고 시작하면 알려드릴게요. 준비 완료를 눌러 주세요!</p>';
   }
@@ -932,6 +949,22 @@ function lobbySetupHtml(room, host) {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < 3 ? ' · ⚠️ 최소 3명 — AI 봇을 채워 주세요' : '') + ' · ' + (mode === 'speed' ? '⚡ 1승 선취' : '👑 2승 선취') + ' · 각자 꽃 3 + 해골 1 · 2차례 깔기 → 입찰/패스 → 본인 스택 먼저 뒤집기 · 해골 나오면 1장 무작위 폐기</p>';
   } else if (key === 'nothanks') {
     h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < 3 ? ' · ⚠️ 최소 3명 — AI 봇을 채워 주세요' : '') + ' · ' + (mode === 'speed' ? '⚡ 카드 18장(15장 제외) · 시작 칩 8개' : '👑 카드 24장(9장 제외) · 시작 칩 11개') + ' · 3~35 카드 · 거절(칩 1개)/받기 · 연속 숫자 최소만 점수 − 남은 칩 · 최저점 승리</p>';
+  } else if (key === 'holdem') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < 2 ? ' · ⚠️ 최소 2명 — AI 봇을 채워 주세요' : '') + ' · ' + (mode === 'speed' ? '⚡ 가상 칩 500 · 최대 30핸드 · 블라인드 4핸드마다 2배' : '👑 가상 칩 1,500 · 최대 60핸드 · 블라인드 8핸드마다 2배') + ' · 블라인드 10/20 · 폴드·체크·콜·레이즈·올인 · 사이드 팟 정산 · 가상 칩 전용(현금 없음)</p>';
+  } else if (key === 'avalon') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < 5 ? ' · ⚠️ 최소 5명 — AI 봇을 채워 주세요' : '') + ' · ' + (mode === 'speed' ? '⚡ 기본 레지스탕스 룰(특수 역할·암살 없음)' : '👑 멀린·퍼시벌·모르가나·암살자 + 암살 페이즈') + ' · 악역 ' + (n >= 10 ? 4 : (n >= 7 ? 3 : 2)) + '명 · 퀘스트 3승 선취 · 5연속 부결 시 악 승리</p>';
+  } else if (key === 'mafia') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < 4 ? ' · ⚠️ 최소 4명 — AI 봇을 채워 주세요' : '') + ' · 마피아 ' + (n >= 9 ? 3 : (n >= 6 ? 2 : 1)) + '명 · ' + (mode === 'speed' ? '⚡ 30초 토론 · 간편 밤(마피아 공격 + 경찰 조사) · 유언 없음' : '👑 의사·경찰 풀 · 마피아→의사→경찰 · 처형 후 유언 · 60초 토론') + ' · 낮 투표로 처형</p>';
+  } else if (key === 'insider') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명 (사람끼리 · 4~8인) · ' + (mode === 'speed' ? '⚡ 1라운드 · 질문 2분' : '👑 3라운드 점수제 · 질문 3분') + ' · 마스터·인사이더만 제시어 확인 → 질문·정답 맞히기 → 인사이더 지목</p>';
+  } else if (key === 'themind') {
+    h += '<p class="small-note">세팅 요약: ' + n + '명 (사람끼리 협동 · 2~4인) · ' + (mode === 'speed' ? '목표 레벨 5' : '목표 레벨 10') + ' · 목숨 = 인원수 · 수리검 1 · 1~100 숫자 카드 낮은 순서대로 무언 제출</p>';
+  } else if (key === 'wordpack') {
+    var wpSub = (window.BH_G78 && BH_G78.subModes()) || [];
+    h += '<div class="setup-row"><span class="small-note">말놀이 모드</span>' +
+      '<button class="chip' + ((st.subMode || 'random') === 'random' ? ' on' : '') + '" data-act="lSetup" data-k="subMode" data-v="random"' + dis + '>🎲 랜덤(매 라운드)</button>' +
+      wpSub.map(function (sm) { return '<button class="chip' + (st.subMode === sm.id ? ' on' : '') + '" data-act="lSetup" data-k="subMode" data-v="' + sm.id + '"' + dis + '>' + sm.emoji + ' ' + esc(sm.name) + '</button>'; }).join('') + '</div>';
+    h += '<p class="small-note">세팅 요약: ' + n + '명 (1~10인) · ' + (mode === 'speed' ? '⚡ 5라운드 · 힌트/패스 없이 빠른 승부' : '👑 10라운드 · 힌트(힌트당 −25점)/패스 가능') + ' · 20모드 698문항 + 끝말잇기 사전 689낱말 · 정답 100점 + 연속 보너스 · 봇 가능</p>';
   } else if (key === 'yacht') {
     h += '<p class="small-note">세팅 요약: ' + n + '명 순차 진행 · 5주사위 × 최대 3굴림 · 12라운드 · 상단 63점↑ 보너스 +35' + (mode === 'classic' ? ' · 정통 점수표(풀하우스 25·S 30·L 40·추가 야추 +100)' : '') + '</p>';
   } else if (key === 'gems') {
@@ -966,7 +999,8 @@ function viewGame() {
     worldtrip: viewWorldTrip, tilemeld: viewTileMeld, sheriff: viewSheriff,
     topten: viewTopTen, adultpack: viewAdult, dictator: viewDictator,
     sheriffbag: viewSheriffBag, boomcat: viewBoomCat, robo77: viewRobo,
-    janggi: viewJanggi, baduk: viewBaduk, shogi: viewShogi, skull: viewSkull, nothanks: viewNoThanks } ;
+    janggi: viewJanggi, baduk: viewBaduk, shogi: viewShogi, skull: viewSkull, nothanks: viewNoThanks,
+    holdem: viewHoldem, avalon: viewAvalon, mafia: viewMafia, insider: viewInsider, themind: viewTheMind, wordpack: viewWordpack } ;
   h += views[gk](room, ps, seat);
   return h;
 }
@@ -3772,6 +3806,422 @@ function viewNoThanks(room, s, seat) {
   return h;
 }
 
+/* =====================================================================
+   33~38. 5차B·5차C 신작 6종 뷰 (홀덤 · 아발론 · 마피아 · 인사이더 · 더 마인드 · 말놀이 통합팩)
+   — 모두 BH.projectForPlayer()가 비밀을 가린 투영 상태 s 로만 그린다.
+   ===================================================================== */
+function hmCardHtml(c, extra) {
+  var lbl = (window.BH_GAMES7 && BH_GAMES7.holdem) ? BH_GAMES7.holdem.cardLabel(c) : '?';
+  var red = /[♥♦]/.test(lbl) ? ' red' : '';
+  return '<span class="hm-card' + red + (extra ? ' ' + extra : '') + '">' + esc(lbl) + '</span>';
+}
+
+/* ---------------- 33. 텍사스 홀덤 (🃏) ---------------- */
+function viewHoldem(room, s, seat) {
+  var G7 = window.BH_GAMES7;
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var h = '', i;
+  var myTurn = !s.over && s.turn === seat && s.phase !== 'showdown' && s.phase !== 'over';
+  var phaseTxt = { preflop: '프리플랍', flop: '플랍', turn: '턴', river: '리버', showdown: '쇼다운', over: '게임 종료' }[s.phase] || s.phase;
+  var potNow = s.pot; for (i = 0; i < s.n; i++) potNow += s.bet[i];
+  h += '<div class="turn-bar"><span class="grow">🃏 텍사스 홀덤 · ' + phaseTxt + ' · 핸드 ' + s.handNo + '/' + s.maxHands + '</span><span class="sub">블라인드 ' + s.sb + '/' + s.bb + ' · 팟 ' + potNow + '</span></div>';
+  h += '<div class="hm-players">';
+  for (i = 0; i < s.n; i++) {
+    h += '<div class="hm-p' + (i === seat ? ' me' : '') + (s.folded[i] ? ' folded' : '') + (s.turn === i && !s.over && s.phase !== 'showdown' ? ' on' : '') + '">' +
+      '<span class="hm-p-top">' + pdot(i) + '<b>' + esc(s.names[i]) + '</b>' + (i === seat ? ' (나)' : '') + (room.seatBots[i] ? ' 🤖' : '') + (s.dealer === i ? ' <span class="hm-tag">딜러</span>' : '') + '</span>' +
+      '<span class="hm-p-chips">🪙 ' + s.chips[i] + (s.bet[i] > 0 ? ' · 베팅 ' + s.bet[i] : '') + '</span>' +
+      (s.folded[i] ? '<span class="hm-tag off">폴드</span>' : (s.allIn[i] ? '<span class="hm-tag">올인</span>' : '')) +
+      '</div>';
+  }
+  h += '</div>';
+  h += '<div class="panel hm-board-panel"><div class="panel-head"><h3>🏁 보드</h3><span class="sub">' + s.board.length + '/5장 · 팟 ' + potNow + '</span></div><div class="hm-cards">';
+  if (!s.board.length) h += '<span class="small-note">아직 보드 카드가 없어요</span>';
+  for (i = 0; i < s.board.length; i++) h += hmCardHtml(s.board[i]);
+  h += '</div></div>';
+  var myHole = (s.hole && s.hole[seat]) || [];
+  h += '<div class="panel"><div class="panel-head"><h3>🂠 내 홀카드</h3><span class="sub">' + (myHole.length === 2 && G7 ? esc(G7.holdem.holeLabel(myHole)) : '') + '</span></div><div class="hm-cards">';
+  if (myHole.length) { for (i = 0; i < myHole.length; i++) h += hmCardHtml(myHole[i], 'big'); }
+  else h += '<span class="small-note">이번 핸드에는 홀카드가 없어요</span>';
+  h += '</div></div>';
+  if (s.lastAction && s.lastAction.text) h += '<div class="banner dark">' + esc(s.lastAction.text) + '</div>';
+  if (s.handResult) {
+    var hr = s.handResult;
+    h += '<div class="panel"><div class="panel-head"><h3>🎯 핸드 결과</h3><span class="sub">' + esc(hr.reason || '') + '</span></div>';
+    if (hr.winners && hr.winners.length) h += '<p class="small-note"><b>승자: ' + hr.winners.map(function (w) { return esc(s.names[w]); }).join(', ') + '</b></p>';
+    (hr.hands || []).forEach(function (hd) {
+      h += '<div class="hm-res-line">' + pdot(hd.seat) + '<b>' + esc(hd.name || s.names[hd.seat]) + '</b> <span class="sub">' + esc(hd.handName || '') + '</span> <span class="hm-mini">' + esc(hd.cardsText || '') + '</span></div>';
+    });
+    h += '</div>';
+  }
+  if (s.over) {
+    var rr = s.result || {};
+    h += '<div class="result-box"><h3>🏆 ' + esc((rr.winners || []).map(function (w) { return s.names[w]; }).join(', ')) + ' 우승!</h3><div class="rs-msg">' + esc(rr.reason || '') + '</div></div>';
+    h += '<div class="panel"><div class="panel-head"><h3>최종 칩</h3></div>';
+    for (i = 0; i < s.n; i++) h += '<div class="tt-row"><b>' + pdot(i) + esc(s.names[i]) + (i === seat ? ' (나)' : '') + '</b><span>' + (rr.chips ? rr.chips[i] : s.chips[i]) + ' 칩</span></div>';
+    h += '</div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-10).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+  if (s.phase === 'showdown') {
+    h += '<p class="felt-note center">🃏 핸드 정산 완료 — 다음 핸드를 시작하세요.</p>';
+    h += '<div class="row center mt10"><button class="btn amber big" data-act="hmNext">▶ 다음 핸드</button></div>';
+  } else if (myTurn) {
+    var la = G7 ? G7.holdem.legalActions(s, seat) : null;
+    var toCall = Math.max(0, s.currentBet - s.bet[seat]);
+    h += '<div class="panel"><div class="panel-head"><h3>👉 내 차례</h3><span class="sub">' + (toCall > 0 ? '콜 ' + Math.min(toCall, s.chips[seat]) : '체크 가능') + ' · 내 칩 ' + s.chips[seat] + '</span></div><div class="row wrap center">';
+    h += '<button class="btn" data-act="hmFold">폴드</button>';
+    if (la && la.check) h += '<button class="btn amber" data-act="hmCheck">체크</button>';
+    else if (la && la.call > 0) h += '<button class="btn amber" data-act="hmCall">콜 (' + la.call + ')</button>';
+    if (la && la.allin) h += '<button class="btn" data-act="hmAllin">올인 (' + s.chips[seat] + ')</button>';
+    h += '</div>';
+    if (la && la.minRaiseTo > 0) {
+      h += '<div class="hm-raise"><span class="small-note">레이즈 금액(총 베팅액)</span>' +
+        '<input class="input hm-raise-input" id="hmRaiseTo" data-chg="hmRaiseTo" inputmode="numeric" value="' + esc(App.ui.hmRaise || String(la.minRaiseTo)) + '" placeholder="' + la.minRaiseTo + '">' +
+        '<button class="btn amber sm" data-act="hmRaise">레이즈</button></div>' +
+        '<div class="row wrap center mt6"><button class="btn sm" data-act="hmRaiseMin" data-v="' + la.minRaiseTo + '">최소 (' + la.minRaiseTo + ')</button>' +
+        '<button class="btn sm" data-act="hmRaiseMax" data-v="' + la.maxRaiseTo + '">전체 (' + la.maxRaiseTo + ')</button></div>' +
+        '<p class="small-note mt6">최소 ' + la.minRaiseTo + ' ~ 최대 ' + la.maxRaiseTo + ' (이번 스트리트 총 베팅액)</p>';
+    }
+    h += '</div>';
+  } else {
+    h += '<p class="felt-note center">' + esc(s.names[s.turn] || '?') + (room.seatBots[s.turn] ? ' 🤖 생각 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+  }
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 34. 아발론 (🏰) ---------------- */
+function viewAvalon(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var G7 = window.BH_GAMES7;
+  var h = '', i;
+  var RI = (G7 && G7.avalon && G7.avalon.ROLE_INFO) || {};
+  var ri = RI[s.yourRole] || { name: s.roleName || '?', emoji: '❔' };
+  var qSize = s.questSizes[s.questNo] || 0;
+  var phaseTxt = { team: '팀 지명', vote: '찬반 투표', quest: '퀘스트 수행', reveal: '결과 공개', assassin: '암살', over: '게임 종료' }[s.phase] || s.phase;
+  var sideTxt = s.yourSide === 'good' ? '선 진영 (아서의 충신)' : (s.yourSide === 'evil' ? '악 진영 (모드레드의 수하)' : '');
+  h += '<div class="turn-bar"><span class="grow">🏰 아발론 · 퀘스트 ' + (s.questNo + 1) + '/5 · ' + phaseTxt + '</span><span class="sub">' + (s.mode === 'classic' ? '👑 클래식' : '⚡ 스피드') + '</span></div>';
+  h += '<div class="panel av-role"><div class="panel-head"><h3>' + (ri.emoji || '') + ' 내 역할: ' + esc(ri.name || s.yourRole || '?') + '</h3><span class="sub">' + esc(sideTxt) + '</span></div>';
+  if (s.knownEvil && s.knownEvil.length) h += '<p class="small-note">😈 알고 있는 악역: <b>' + s.knownEvil.map(function (x) { return esc(s.names[x]); }).join(', ') + '</b></p>';
+  if (s.knownMerlinPair && s.knownMerlinPair.length) h += '<p class="small-note">🔮 멀린 후보 2명: <b>' + s.knownMerlinPair.map(function (x) { return esc(s.names[x]); }).join(' / ') + '</b> (누가 멀린인지는 모릅니다)</p>';
+  h += '</div>';
+  h += '<div class="panel"><div class="panel-head"><h3>🗺 퀘스트 현황</h3><span class="sub">연속 부결 ' + s.rejects + '/5</span></div><div class="av-track">';
+  for (i = 0; i < 5; i++) {
+    var res = s.questResults[i];
+    var cls = res ? (res.passed ? ' pass' : ' fail') : (i === s.questNo && !s.over ? ' cur' : '');
+    h += '<div class="av-quest' + cls + '"><span class="av-q-no">Q' + (i + 1) + '</span><span class="av-q-size">' + s.questSizes[i] + '명' + (i === 3 && s.n >= 7 ? '·2실패' : '') + '</span>' +
+      '<span class="av-q-res">' + (res ? (res.passed ? '✅' : '❌ ' + res.fails) : '—') + '</span></div>';
+  }
+  h += '</div></div>';
+  h += '<div class="player-pills">';
+  for (i = 0; i < s.n; i++) {
+    var extra = '';
+    if (s.phase === 'vote' && s.votes[i] >= 0) extra = s.votes[i] === 1 ? ' 👍' : ' 👎';
+    if (s.phase === 'quest' && s.team.indexOf(i) >= 0) extra = ' 🗡';
+    if (s.phase === 'assassin' && s.assassinSeat === i) extra = ' 🗡';
+    h += '<span class="ppill' + (s.leader === i && s.phase === 'team' ? ' on' : '') + '">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + (room.seatBots[i] ? ' 🤖' : '') + extra + '</span>';
+  }
+  h += '</div>';
+  if (s.over) {
+    var rv = s.result || {};
+    h += '<div class="result-box"><h3>' + (rv.winner === 'good' ? '🎉 선 진영 승리!' : '😈 악 진영 승리!') + '</h3><div class="rs-msg">' + esc(rv.reason || '') + '</div>' +
+      (rv.merlinSeat != null && rv.merlinSeat >= 0 ? '<p class="small-note">🔮 멀린: ' + esc(s.names[rv.merlinSeat] || '') + (rv.assassinSeat >= 0 ? ' · 🗡️ 암살자: ' + esc(s.names[rv.assassinSeat] || '') : '') + '</p>' : '') + '</div>';
+    if (s.roles && s.roles.length) h += '<div class="panel"><div class="panel-head"><h3>역할 공개</h3></div>' + s.roles.map(function (r, idx) { return '<div class="tt-row"><b>' + pdot(idx) + esc(s.names[idx]) + '</b><span>' + esc((RI[r] && RI[r].name) || r) + '</span></div>'; }).join('') + '</div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-10).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+  if (s.phase === 'team') {
+    if (seat === s.leader) {
+      var sel = App.ui.avTeam || [];
+      h += '<div class="panel"><div class="panel-head"><h3>👑 리더 — 퀘스트 ' + (s.questNo + 1) + ' 팀 ' + qSize + '명 지명</h3><span class="sub">' + sel.length + '/' + qSize + '</span></div><div class="av-grid">';
+      for (i = 0; i < s.n; i++) {
+        var on = sel.indexOf(i) >= 0;
+        h += '<button class="av-pick' + (on ? ' on' : '') + (i === seat ? ' me' : '') + '" data-act="avPick" data-t="' + i + '">' + pdot(i) + esc(s.names[i]) + (on ? ' ✓' : '') + '</button>';
+      }
+      h += '</div><div class="row center mt10"><button class="btn amber big" data-act="avTeamConfirm"' + (sel.length === qSize ? '' : ' disabled') + '>🗡️ 팀 지명 확정</button></div></div>';
+    } else {
+      h += '<p class="felt-note center">👑 리더 ' + esc(s.names[s.leader]) + (room.seatBots[s.leader] ? ' 🤖' : '') + ' 님이 팀을 지명하는 중…</p>';
+    }
+  } else if (s.phase === 'vote') {
+    var myVote = s.votes[seat];
+    h += '<div class="panel"><div class="panel-head"><h3>🗳️ 찬반 투표</h3><span class="sub">팀: ' + (s.team.map(function (x) { return esc(s.names[x]); }).join(', ') || '—') + '</span></div>';
+    if (myVote === -1) h += '<div class="row center"><button class="btn amber big" data-act="avVote" data-v="1">👍 찬성</button><button class="btn big" data-act="avVote" data-v="0">👎 반대</button></div>';
+    else h += '<p class="small-note center">내 표: ' + (myVote === 1 ? '👍 찬성' : '👎 반대') + ' — 다른 사람을 기다리는 중…</p>';
+    h += '<p class="small-note center mt6">과반 찬성 시 가결 (동수 = 부결 · 5연속 부결 시 악 승리)</p></div>';
+  } else if (s.phase === 'quest') {
+    var onTeam = s.team.indexOf(seat) >= 0;
+    var myChoice = s.questChoice[seat];
+    h += '<div class="panel"><div class="panel-head"><h3>🗡️ 퀘스트 ' + (s.questNo + 1) + ' 수행</h3><span class="sub">팀: ' + s.team.map(function (x) { return esc(s.names[x]); }).join(', ') + '</span></div>';
+    if (onTeam && myChoice === 0) {
+      h += '<p class="small-note">성공/실패 카드를 비밀로 냅니다. ' + (s.yourSide === 'evil' ? '악역은 실패를 낼 수 있어요.' : '선 진영은 성공만 낼 수 있어요.') + '</p><div class="row center">' +
+        '<button class="btn amber big" data-act="avQuest" data-v="success">✅ 성공</button>' +
+        (s.yourSide === 'evil' ? '<button class="btn big" data-act="avQuest" data-v="fail">❌ 실패</button>' : '') + '</div>';
+    } else { h += '<p class="felt-note center">팀원들의 선택을 기다리는 중…</p>'; }
+    h += '</div>';
+  } else if (s.phase === 'reveal') {
+    var lastQ = s.questResults[s.questResults.length - 1];
+    h += '<div class="panel"><div class="panel-head"><h3>' + (lastQ && lastQ.passed ? '✅ 퀘스트 성공!' : '❌ 퀘스트 실패!') + '</h3><span class="sub">' + (lastQ ? '실패 카드 ' + lastQ.fails + '장 · 팀 ' + lastQ.team.map(function (x) { return esc(s.names[x]); }).join(', ') : '') + '</span></div>' +
+      '<div class="row center mt10"><button class="btn amber big" data-act="avNext">▶ 다음 퀘스트</button></div></div>';
+  } else if (s.phase === 'assassin') {
+    if (seat === s.assassinSeat) {
+      h += '<div class="panel"><div class="panel-head"><h3>🗡️ 암살자 — 멀린을 지목하세요</h3><span class="sub">맞히면 악 승리!</span></div>';
+      for (i = 0; i < s.n; i++) if (i !== seat) h += '<button class="opt-btn" data-act="avAssassinate" data-t="' + i + '"><span class="ob-emoji">' + pdot(i) + '</span><span class="ob-main">' + esc(s.names[i]) + '</span><span>🗡</span></button>';
+      h += '</div>';
+    } else h += '<p class="felt-note center">🗡️ 암살자 ' + esc(s.names[s.assassinSeat] || '?') + ' 님이 멀린을 찾는 중…</p>';
+  }
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 35. 마피아 (🕶️) ---------------- */
+function viewMafia(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var G7 = window.BH_GAMES7;
+  var h = '', i;
+  var RI = (G7 && G7.mafia && G7.mafia.ROLE_INFO) || {};
+  var ri = RI[s.yourRole] || { name: s.roleName || '?', emoji: '❔' };
+  var aliveN = 0; for (i = 0; i < s.n; i++) if (s.alive[i]) aliveN++;
+  var stepTxt = { mafia: '마피아 습격', doctor: '의사 치료', police: '경찰 조사' }[s.nightStep] || '';
+  var phaseTxt = s.phase === 'night' ? ('밤 ' + s.day + '일차 · ' + stepTxt) : s.phase === 'discussion' ? ('낮 ' + s.day + '일차 토론') : s.phase === 'vote' ? ('낮 ' + s.day + '일차 투표') : s.phase === 'lastwords' ? '처형자 유언' : '게임 종료';
+  h += '<div class="turn-bar"><span class="grow">🕶️ 마피아 · ' + esc(phaseTxt) + '</span><span class="sub">생존 ' + aliveN + '/' + s.n + ' · ' + (s.mode === 'classic' ? '👑 클래식' : '⚡ 스피드') + '</span></div>';
+  h += '<div class="panel"><div class="panel-head"><h3>' + (ri.emoji || '') + ' 내 역할: ' + esc(ri.name || s.roleName || s.yourRole || '?') + '</h3><span class="sub">' + (s.alive[seat] ? '생존' : '☠️ 사망') + '</span></div>';
+  if (s.yourRole === 'mafia' && s.allies && s.allies.length) h += '<p class="small-note">🔪 동료 마피아: <b>' + s.allies.map(function (x) { return esc(s.names[x]); }).join(', ') + '</b></p>';
+  if (s.yourRole === 'police' && s.policeReports && s.policeReports.length) {
+    h += '<p class="small-note">🔍 조사 기록: ' + s.policeReports.map(function (r) { return esc(s.names[r.target]) + (r.mafia ? ' → <b>마피아</b>' : ' → 시민'); }).join(' · ') + '</p>';
+  }
+  h += '</div>';
+  h += '<div class="player-pills">';
+  for (i = 0; i < s.n; i++) {
+    h += '<span class="ppill' + (s.alive[i] ? '' : ' out') + '">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + (room.seatBots[i] ? ' 🤖' : '') + (s.alive[i] ? '' : ' ☠️') +
+      (s.phase === 'vote' && s.votes[i] >= 0 ? ' 🗳' : '') + (s.phase === 'discussion' && s.alive[i] && s.ready[i] ? ' ✓' : '') + '</span>';
+  }
+  h += '</div>';
+  if (s.over) {
+    var rv = s.result || {};
+    h += '<div class="result-box"><h3>' + (rv.winner === 'mafia' ? '🔪 마피아 승리!' : '🎉 시민 승리!') + '</h3><div class="rs-msg">' + esc(rv.reason || '') + '</div>' +
+      (rv.mafiaSeats && rv.mafiaSeats.length ? '<p class="small-note">마피아: ' + rv.mafiaSeats.map(function (x) { return esc(s.names[x]); }).join(', ') + '</p>' : '') + '</div>';
+    if (s.roles && s.roles.length) h += '<div class="panel"><div class="panel-head"><h3>역할 공개</h3></div>' + s.roles.map(function (r, idx) { return '<div class="tt-row"><b>' + pdot(idx) + esc(s.names[idx]) + '</b><span>' + esc((RI[r] && RI[r].name) || r) + '</span></div>'; }).join('') + '</div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-10).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+  if (s.voteResult && (s.phase === 'vote' || s.phase === 'lastwords')) {
+    var vr = s.voteResult;
+    h += '<div class="banner dark">🗳️ 투표 결과: ' + s.names.map(function (nm, idx) { return esc(nm) + ' ' + (vr.tally ? (vr.tally[idx] || 0) : 0); }).join(' · ') +
+      (vr.tie ? ' — 동표(처형 없음)' : (vr.executed >= 0 ? ' → ' + esc(s.names[vr.executed]) + ' 처형' : ' — 처형 없음')) + '</div>';
+  }
+  if (s.lastWords) h += '<div class="banner dark">🕯️ 유언: ' + esc(s.lastWords) + '</div>';
+  if (s.phase === 'night') {
+    if (s.nightStep === 'mafia' && s.yourRole === 'mafia' && s.alive[seat]) {
+      if (s.nightPick[seat] === -2) {
+        h += '<div class="panel"><div class="panel-head"><h3>🔪 습격 대상 선택</h3><span class="sub">마피아만 볼 수 있어요</span></div>';
+        for (i = 0; i < s.n; i++) if (s.alive[i] && s.roles[i] !== 'mafia' && !(s.allies && s.allies.indexOf(i) >= 0) && i !== seat) h += '<button class="opt-btn" data-act="maKill" data-t="' + i + '"><span class="ob-emoji">' + pdot(i) + '</span><span class="ob-main">' + esc(s.names[i]) + '</span><span>🔪</span></button>';
+        h += '<div class="row center mt10"><button class="btn sm" data-act="maKill" data-t="-1">🌙 이번 밤은 패스</button></div></div>';
+      } else h += '<p class="felt-note center">🔪 지목 완료: ' + esc(s.names[s.nightPick[seat]] || '패스') + ' — 다른 마피아를 기다리는 중…</p>';
+    } else if (s.nightStep === 'doctor' && s.yourRole === 'doctor' && s.alive[seat]) {
+      if (s.doctorTarget === -2) {
+        h += '<div class="panel"><div class="panel-head"><h3>💉 치료할 사람 선택</h3><span class="sub">의사만 볼 수 있어요' + (s.doctorLast >= 0 ? ' · 지난밤 ' + esc(s.names[s.doctorLast]) + ' 치료 불가' : '') + '</span></div>';
+        for (i = 0; i < s.n; i++) if (s.alive[i] && i !== s.doctorLast) h += '<button class="opt-btn" data-act="maHeal" data-t="' + i + '"><span class="ob-emoji">' + pdot(i) + '</span><span class="ob-main">' + esc(s.names[i]) + '</span><span>💉</span></button>';
+        h += '<div class="row center mt10"><button class="btn sm" data-act="maHeal" data-t="-1">🌙 치료하지 않기</button></div></div>';
+      } else h += '<p class="felt-note center">💉 치료 대상을 골랐어요 — 밤이 지나가는 중…</p>';
+    } else if (s.nightStep === 'police' && s.yourRole === 'police' && s.alive[seat]) {
+      if (s.policeTarget === -2) {
+        h += '<div class="panel"><div class="panel-head"><h3>🔍 조사할 사람 선택</h3><span class="sub">경찰만 볼 수 있어요</span></div>';
+        for (i = 0; i < s.n; i++) {
+          if (!s.alive[i] || i === seat) continue;
+          if ((s.policeReports || []).some(function (r) { return r.target === i; })) continue;
+          h += '<button class="opt-btn" data-act="maInvestigate" data-t="' + i + '"><span class="ob-emoji">' + pdot(i) + '</span><span class="ob-main">' + esc(s.names[i]) + '</span><span>🔍</span></button>';
+        }
+        h += '<div class="row center mt10"><button class="btn sm" data-act="maInvestigate" data-t="-1">🌙 조사하지 않기</button></div></div>';
+      } else h += '<p class="felt-note center">🔍 조사 대상을 골랐어요 — 밤이 지나가는 중…</p>';
+    } else h += '<p class="felt-note center">🌙 밤이 지나가는 중… (' + esc(stepTxt) + ')</p>';
+  } else if (s.phase === 'discussion') {
+    ensureTimer('mafia', room.code + ':mafia:' + s.day, s.discussSeconds || 30);
+    var di = timerInfo('mafia');
+    var dwarn = di && di.pct <= 0.2 ? ' warn' : '';
+    h += '<div class="panel"><div class="panel-head"><h3>☀️ 낮 토론</h3><span class="sub">' + (s.discussSeconds || 30) + '초 타이머</span></div>' +
+      '<div class="timer-face' + dwarn + '" style="font-size:40px;text-align:center" data-timerwrap="mafia"><span data-timer="mafia">' + fmtMs(di ? di.ms : 0) + '</span></div>' +
+      '<div class="bar' + dwarn + '" data-timerwrap="mafia"><i data-timerbar="mafia" style="width:' + (di ? di.pct * 100 : 0) + '%"></i></div>' +
+      (s.alive[seat] ? (s.ready[seat] ? '<p class="small-note center mt6">✓ 준비 완료 — 다른 사람을 기다리는 중…</p>' : '<div class="row center mt10"><button class="btn amber big" data-act="maReady">✓ 토론 끝 · 준비 완료</button></div>') : '<p class="small-note center mt6">☠️ 관전 중</p>') +
+      '<div class="row center mt6"><button class="btn sm" data-act="maEndDiscuss">⏰ 토론 바로 끝내고 투표로</button></div></div>';
+  } else if (s.phase === 'vote') {
+    if (s.alive[seat] && s.votes[seat] === -1) {
+      h += '<div class="panel"><div class="panel-head"><h3>🗳️ 마피아 지목 투표</h3><span class="sub">1명을 지목하거나 기권하세요</span></div>';
+      for (i = 0; i < s.n; i++) if (s.alive[i] && i !== seat) h += '<button class="opt-btn" data-act="maVote" data-t="' + i + '"><span class="ob-emoji">' + pdot(i) + '</span><span class="ob-main">' + esc(s.names[i]) + '</span><span>🗳</span></button>';
+      h += '<div class="row center mt10"><button class="btn sm" data-act="maVote" data-t="' + s.n + '">🙊 기권</button></div></div>';
+    } else h += '<p class="felt-note center">🗳️ 투표 중… (' + s.votes.filter(function (v) { return v >= 0; }).length + '/' + aliveN + ')</p>';
+  } else if (s.phase === 'lastwords') {
+    if (seat === s.lastWordsSeat) {
+      h += '<div class="panel"><div class="panel-head"><h3>🕯️ 유언을 남기세요</h3><span class="sub">처형된 사람만</span></div>' +
+        '<input class="input" id="maLastwords" data-chg="maLastwords" value="' + esc(App.ui.maLast || '') + '" placeholder="유언 (최대 120자)" maxlength="120" autocomplete="off">' +
+        '<div class="row center mt10"><button class="btn amber big" data-act="maLastwords">유언 남기기</button><button class="btn" data-act="maSkip">건너뛰기</button></div></div>';
+    } else h += '<p class="felt-note center">🕯️ ' + esc(s.names[s.lastWordsSeat] || '?') + ' 님의 유언을 기다리는 중…</p>';
+  }
+  if (s.deathLog && s.deathLog.length) h += '<div class="screen-note"><b>사망 기록</b><br>' + s.deathLog.map(function (d) { return d.day + '일차 · ' + esc(s.names[d.seat]) + ' (' + (d.cause === 'night' ? '밤 습격' : '투표 처형') + ')'; }).join('<br>') + '</div>';
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-6).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 36. 인사이더 게임 (🤫) ---------------- */
+function viewInsider(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var h = '', i;
+  var phaseTxt = { question: '질문 시간', answer: '정답 맞히기', accuse: '인사이더 지목', result: '라운드 결과', over: '게임 종료' }[s.phase] || s.phase;
+  h += '<div class="turn-bar"><span class="grow">🤫 인사이더 게임 · 라운드 ' + s.round + '/' + s.maxRounds + ' · ' + phaseTxt + '</span><span class="sub">' + (s.mode === 'classic' ? '👑 클래식' : '⚡ 스피드') + '</span></div>';
+  var roleLbl = { master: '🎩 마스터', insider: '🤫 인사이더', citizen: '👤 시민' }[s.yourRole] || s.yourRole || '? ';
+  h += '<div class="panel"><div class="panel-head"><h3>내 역할: ' + esc(roleLbl) + '</h3><span class="sub">' + (s.yourRole === 'citizen' ? '제시어는 ' + (s.wordLength || 0) + '글자' : '제시어를 아는 사람') + '</span></div>';
+  if (s.word) h += '<div class="word-card" style="margin:8px auto"><div class="word">' + esc(s.word) + '</div><div class="note">다른 사람에게 보여주지 마세요! (마스터·인사이더만 보여요)</div></div>';
+  else h += '<p class="small-note">제시어는 ' + (s.wordLength || 0) + '글자예요. 질문으로 정답을 이끌어 내세요!</p>';
+  h += '</div>';
+  h += '<div class="player-pills">';
+  for (i = 0; i < s.n; i++) h += '<span class="ppill">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + (s.master === i ? ' 🎩' : '') + ' · ' + s.scores[i] + '점</span>';
+  h += '</div>';
+  if (s.over) {
+    var rv = s.result || {};
+    h += '<div class="result-box"><h3>🏆 ' + esc((rv.winners || []).map(function (w) { return s.names[w]; }).join(', ')) + ' 우승!</h3><div class="rs-msg">' + esc(rv.reason || '') + '</div>' +
+      '<p class="small-note">점수: ' + s.scores.map(function (sc, idx) { return esc(s.names[idx]) + ' ' + sc; }).join(' · ') + '</p></div>';
+    if (s.roundResults && s.roundResults.length) h += '<div class="panel"><div class="panel-head"><h3>라운드 요약</h3></div>' + s.roundResults.map(function (rr) { return '<div class="tt-row"><b>' + rr.round + 'R</b><span>정답 ' + esc(rr.word) + '</span><span class="sub">인사이더 ' + esc(s.names[rr.insider] || '?') + ' · ' + (rr.caught ? '지목 성공' : '도주') + ' · ' + (rr.solved ? '정답' : '실패') + '</span></div>'; }).join('') + '</div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-10).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+  if (s.phase === 'question') {
+    ensureTimer('insider', room.code + ':insider:' + s.round, s.questionSeconds || 120);
+    var qi = timerInfo('insider');
+    var qwarn = qi && qi.pct <= 0.2 ? ' warn' : '';
+    h += '<div class="panel"><div class="panel-head"><h3>❓ 질문 시간</h3><span class="sub">' + Math.round((s.questionSeconds || 120) / 60) + '분 타이머</span></div>' +
+      '<div class="timer-face' + qwarn + '" style="font-size:40px;text-align:center" data-timerwrap="insider"><span data-timer="insider">' + fmtMs(qi ? qi.ms : 0) + '</span></div>' +
+      '<div class="bar' + qwarn + '" data-timerwrap="insider"><i data-timerbar="insider" style="width:' + (qi ? qi.pct * 100 : 0) + '%"></i></div>';
+    if (s.questions && s.questions.length) h += '<div class="screen-note" style="margin-top:8px"><b>질문 기록</b><br>' + s.questions.slice(-8).map(function (q) { return esc(s.names[q.seat]) + ': ' + esc(q.text); }).join('<br>') + '</div>';
+    h += '<div class="hm-raise"><input class="input" id="inQuestion" data-chg="inQuestion" value="' + esc(App.ui.inQuestion || '') + '" placeholder="예/아니오로 답할 질문 (선택)" maxlength="60" autocomplete="off"><button class="btn sm" data-act="inAsk">질문 추가</button></div>' +
+      '<div class="row center mt10"><button class="btn amber big" data-act="inToAnswer">🔎 질문 끝 · 정답 단계로</button></div></div>';
+  } else if (s.phase === 'answer') {
+    h += '<div class="panel"><div class="panel-head"><h3>🔎 정답 맞히기</h3><span class="sub">누구나 입력 가능 · 오답 ' + (s.attempts || 0) + '/12</span></div>' +
+      '<div class="hm-raise"><input class="input" id="inGuess" data-chg="inGuess" value="' + esc(App.ui.inGuess || '') + '" placeholder="제시어를 입력하세요" maxlength="20" autocomplete="off"><button class="btn amber" data-act="inGuess">정답 제출</button></div>' +
+      '<div class="row center mt10"><button class="btn sm" data-act="inGiveUp">🏳️ 포기하고 지목으로</button></div>' +
+      (s.wrongGuesses && s.wrongGuesses.length ? '<p class="small-note mt6">오답: ' + s.wrongGuesses.slice(-8).map(esc).join(', ') + '</p>' : '') + '</div>';
+  } else if (s.phase === 'accuse') {
+    if (s.votes[seat] === -1) {
+      h += '<div class="panel"><div class="panel-head"><h3>🕵️ 인사이더 지목 투표</h3><span class="sub">' + (s.solved ? '정답! 이제 인사이더를 찾으세요' : '아쉽지만 인사이더를 찾아보세요') + '</span></div>';
+      for (i = 0; i < s.n; i++) if (i !== seat) h += '<button class="opt-btn" data-act="inAccuse" data-t="' + i + '"><span class="ob-emoji">' + pdot(i) + '</span><span class="ob-main">' + esc(s.names[i]) + (s.master === i ? ' <span class="ob-sub">마스터(공개)</span>' : '') + '</span><span>👉</span></button>';
+      h += '</div>';
+    } else h += '<p class="felt-note center">🕵️ 지목 완료 — 다른 사람을 기다리는 중… (' + s.votes.filter(function (v) { return v >= 0; }).length + '/' + s.n + ')</p>';
+  } else if (s.phase === 'result') {
+    var rr = s.roundResults[s.roundResults.length - 1];
+    if (rr) {
+      h += '<div class="panel"><div class="panel-head"><h3>📋 라운드 ' + rr.round + ' 결과</h3><span class="sub">' + (rr.winner === 'citizens' ? '시민 승' : rr.winner === 'insider' ? '인사이더 승' : '무승부') + '</span></div>' +
+        '<p class="small-note">제시어: <b>' + esc(rr.word) + '</b> · 마스터 ' + esc(s.names[rr.master]) + ' · 인사이더 ' + esc(s.names[rr.insider]) + ' · ' + (rr.solved ? '정답' : '실패') + ' · ' + (rr.accused >= 0 ? esc(s.names[rr.accused]) + ' 지목' : '지목 무효') + (rr.caught ? ' → 지목 성공!' : ' → 인사이더 도주') + '</p>' +
+        '<p class="small-note">점수: ' + s.scores.map(function (sc, idx) { return esc(s.names[idx]) + ' ' + sc; }).join(' · ') + '</p>' +
+        '<div class="row center mt10"><button class="btn amber big" data-act="inNext">' + (s.round >= s.maxRounds ? '🏁 최종 결과 보기' : '▶ 다음 라운드') + '</button></div></div>';
+    }
+  }
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-6).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 37. 더 마인드 (🧠) ---------------- */
+function viewTheMind(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var h = '', i;
+  var myHand = (s.hands && s.hands[seat]) || [];
+  var phaseTxt = { shuriken: '수리검 투표', play: '카드 제출', levelClear: '레벨 클리어!', over: '게임 종료' }[s.phase] || s.phase;
+  var hearts = ''; for (i = 0; i < s.maxLives; i++) hearts += (i < s.lives ? '❤️' : '🖤');
+  h += '<div class="turn-bar"><span class="grow">🧠 더 마인드 · 레벨 ' + s.level + '/' + s.targetLevel + ' · ' + phaseTxt + '</span><span class="sub">' + hearts + ' · 수리검 ' + s.shuriken + '</span></div>';
+  h += '<div class="player-pills">';
+  for (i = 0; i < s.n; i++) h += '<span class="ppill">' + pdot(i) + esc(s.names[i]) + (i === seat ? ' <b>(나)</b>' : '') + ' · 🂠' + ((s.handCounts && s.handCounts[i] != null) ? s.handCounts[i] : 0) + '</span>';
+  h += '</div>';
+  if (s.over) {
+    var rv = s.result || {};
+    h += '<div class="result-box"><h3>' + (rv.win ? '🎉 승리!' : '💀 패배…') + '</h3><div class="rs-msg">' + esc(rv.reason || '') + ' (레벨 ' + (rv.level || s.level) + '/' + (rv.targetLevel || s.targetLevel) + ')</div></div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-10).map(esc).join('<br>') + '</div>';
+    return h;
+  }
+  if (s.phase === 'shuriken') {
+    h += '<div class="panel"><div class="panel-head"><h3>🌟 수리검을 쓸까요?</h3><span class="sub">만장일치로 사용 시 모두의 가장 낮은 카드 1장씩 폐기</span></div>';
+    if (s.starVotes[seat] === -1) h += '<div class="row center"><button class="btn amber big" data-act="tmShuriken" data-v="1">🌟 쓰기</button><button class="btn big" data-act="tmShuriken" data-v="0">🙅 아끼기</button></div>';
+    else h += '<p class="small-note center">내 선택: ' + (s.starVotes[seat] === 1 ? '🌟 쓰기' : '🙅 아끼기') + ' — 다른 사람을 기다리는 중…</p>';
+    h += '<p class="small-note center mt6">찬성 ' + s.starVotes.filter(function (v) { return v === 1; }).length + ' / ' + s.n + '</p></div>';
+  }
+  if (s.phase === 'play') {
+    h += '<div class="panel"><div class="panel-head"><h3>🂠 내 손패 (' + myHand.length + '장)</h3><span class="sub">가장 낮은 카드부터 내야 해요 — 말 없이!</span></div><div class="tm-hand">';
+    myHand.forEach(function (c) { h += '<button class="tm-card" data-act="tmPlay" data-c="' + c + '">' + c + '</button>'; });
+    h += '</div>';
+    if (s.played && s.played.length) h += '<p class="small-note mt6">지금까지 낸 카드: ' + s.played.map(function (c) { return '<span class="tm-played">' + c + '</span>'; }).join(' ') + '</p>';
+    h += '</div>';
+  }
+  if (s.lastMistake) h += '<div class="banner ruby">💥 실수! ' + esc(s.names[s.lastMistake.seat]) + ' 님이 ' + s.lastMistake.card + '를 냈지만 더 낮은 카드가 있었어요 — 폐기: ' + (s.lastMistake.lost || []).join(', ') + ' · 남은 목숨 ' + s.lastMistake.lives + '</div>';
+  if (s.phase === 'levelClear') {
+    h += '<div class="panel"><div class="panel-head"><h3>✅ 레벨 ' + s.level + ' 클리어!</h3><span class="sub">다음 레벨은 ' + (s.level + 1) + '장씩</span></div><div class="row center"><button class="btn amber big" data-act="tmNext">▶ 다음 레벨</button></div></div>';
+  }
+  if (s.log && s.log.length) h += '<div class="screen-note"><b>기록</b><br>' + s.log.slice(-8).map(esc).join('<br>') + '</div>';
+  return h;
+}
+
+/* ---------------- 38. 한국어 말놀이 통합팩 (🔤 · 20모드) ---------------- */
+function viewWordpack(room, s, seat) {
+  var host = BH_ROOM.isHost(room, App.me.id);
+  var G8 = window.BH_GAMES8_WORD;
+  var h = '', i;
+  var sm = (G8 && G8.subModes) ? G8.subModes.filter(function (x) { return x.id === (s.q && s.q.mode ? s.q.mode : s.subMode); })[0] : null;
+  var smName = sm ? (sm.emoji + ' ' + sm.name) : (s.subMode || '');
+  var phaseTxt = { answer: '정답 도전', reveal: '정답 공개', over: '게임 종료' }[s.phase] || s.phase;
+  h += '<div class="turn-bar"><span class="grow">🔤 ' + esc(smName) + ' · 라운드 ' + s.round + '/' + s.totalRounds + '</span><span class="sub">' + phaseTxt + ' · ' + (s.gameMode === 'classic' ? '👑 클래식' : '⚡ 스피드') + '</span></div>';
+  // scoreboard
+  h += '<div class="player-pills">';
+  for (i = 0; i < s.players.length; i++) {
+    var pl = s.players[i];
+    h += '<span class="ppill' + (s.phase === 'answer' && s.turnSeat === i ? ' on' : '') + (s.locked && s.locked[i] ? ' out' : '') + '">' + pdot(i) + esc(pl.name) + (i === seat ? ' <b>(나)</b>' : '') + (pl.bot ? ' 🤖' : '') + ' · ' + pl.score + '점' + (pl.streak > 1 ? ' 🔥' + pl.streak : '') + (s.locked && s.locked[i] ? ' ✕' : '') + '</span>';
+  }
+  h += '</div>';
+  if (s.phase === 'over') {
+    var order = s.players.map(function (p, idx) { return { i: idx, score: p.score, name: p.name }; }).sort(function (a, b) { return b.score - a.score; });
+    h += '<div class="result-box"><h3>' + (s.winner >= 0 ? '🏆 ' + esc(s.players[s.winner].name) + ' 우승!' : '🤝 무승부!') + '</h3><div class="rs-msg">' + (s.tied && s.tied.length > 1 ? s.tied.map(function (w) { return esc(s.players[w].name); }).join(', ') + ' 공동 우승' : '최종 점수') + '</div></div>';
+    h += '<div class="panel"><div class="panel-head"><h3>최종 순위</h3></div>';
+    order.forEach(function (o, rk) { h += '<div class="tt-row"><b>' + (rk + 1) + '위 ' + pdot(o.i) + esc(o.name) + (o.i === seat ? ' (나)' : '') + '</b><span>' + o.score + '점</span><span class="sub">정답 ' + s.players[o.i].correct + ' · 힌트 ' + s.players[o.i].hints + ' · 패스 ' + s.players[o.i].passed + '</span></div>'; });
+    h += '</div>';
+    if (s.history && s.history.length) h += '<div class="panel"><div class="panel-head"><h3>라운드 기록</h3></div>' + s.history.map(function (x) { return '<div class="tt-row"><b>' + x.round + 'R</b><span>' + esc(x.answer) + '</span><span class="sub">' + (x.winnerSeat >= 0 ? esc(s.players[x.winnerSeat].name) + ' +' + x.gained : '아무도 못 맞힘') + '</span></div>'; }).join('') + '</div>';
+    h += host ? '<div class="row center"><button class="btn amber big" data-act="again">🔄 같은 세팅으로 한 판 더</button><button class="btn" data-act="restartAsk">대기실로</button></div>'
+      : '<p class="felt-note center">방장이 새 판을 시작하길 기다리는 중…</p>';
+    return h;
+  }
+  if (s.q) {
+    h += '<div class="panel wp-qpanel"><div class="panel-head"><h3>❓ 문제</h3><span class="sub">' + (s.q.hints ? '힌트 ' + s.q.hintsShown + '/' + (s.q.hintTotal != null ? s.q.hintTotal : s.q.hintsShown) : '') + '</span></div>' +
+      '<div class="wp-prompt">' + esc(s.q.prompt) + '</div>';
+    if (s.q.mode === 'chain') {
+      h += '<div class="wp-chain"><span class="small-note">이어 쓸 낱말</span><b>' + (esc(s.chain && s.chain.last) || '—') + '</b>' + (s.chainLeft != null ? '<span class="small-note">이어쓸 수 있는 낱말 ' + s.chainLeft + '개</span>' : '') + '</div>';
+      if (s.chain && s.chain.used && s.chain.used.length) h += '<p class="small-note">이미 나온 낱말: ' + s.chain.used.slice(-10).map(function (w) { return '<span class="wp-chip">' + esc(w) + '</span>'; }).join(' ') + '</p>';
+      h += '<p class="small-note">※ 이어쓰기 사전(689낱말)에 있는 낱말만 정답으로 인정돼요. 두음법칙 허용.</p>';
+    }
+    if (s.q.hints && s.q.hints.length) h += '<ul class="wp-hints">' + s.q.hints.map(function (ht) { return '<li>' + esc(ht) + '</li>'; }).join('') + '</ul>';
+    h += '</div>';
+  }
+  if (s.phase === 'answer') {
+    if (s.myTurn) {
+      h += '<div class="panel"><div class="panel-head"><h3>👉 내 차례 — 정답을 입력하세요</h3><span class="sub">' + (s.gameMode === 'classic' ? '클래식: 힌트 −25점 · 패스 가능' : '스피드: 힌트·패스 없음') + '</span></div>' +
+        '<div class="hm-raise"><input class="input" id="wpAnswer" data-chg="wpAnswer" value="' + esc(App.ui.wpAnswer || '') + '" placeholder="정답 입력" maxlength="20" autocomplete="off"><button class="btn amber" data-act="wpSubmit">제출</button></div>' +
+        '<div class="row wrap center mt10">' + (s.canHint ? '<button class="btn sm" data-act="wpHint">💡 힌트 보기 (−25점)</button>' : '') + (s.canPass ? '<button class="btn sm" data-act="wpPass">⏭ 패스</button>' : '') + '</div></div>';
+    } else {
+      h += '<p class="felt-note center">' + esc(s.players[s.turnSeat] ? s.players[s.turnSeat].name : '?') + (s.players[s.turnSeat] && s.players[s.turnSeat].bot ? ' 🤖 생각 중…' : ' 님 차례를 기다리는 중…') + '</p>';
+    }
+  } else if (s.phase === 'reveal') {
+    var lr = s.lastResult || {};
+    h += '<div class="panel wp-reveal"><div class="panel-head"><h3>✅ 정답: ' + esc(s.q ? s.q.a : '') + '</h3><span class="sub">' + (lr.winnerSeat >= 0 ? esc(s.players[lr.winnerSeat].name) + ' +' + lr.gained + '점' : '아무도 맞히지 못했어요') + '</span></div>' +
+      (s.q && s.q.explain ? '<p class="small-note">' + esc(s.q.explain) + '</p>' : '') +
+      (s.q && s.q.accept && s.q.accept.length > 1 ? '<p class="small-note">인정 답안: ' + s.q.accept.map(esc).join(', ') + '</p>' : '') +
+      '<div class="row center mt10"><button class="btn amber big" data-act="wpNext">' + (s.round >= s.totalRounds ? '🏁 최종 결과 보기' : '▶ 다음 문제') + '</button></div></div>';
+  }
+  if (s.history && s.history.length && s.phase === 'answer') h += '<p class="small-note center">지난 라운드: ' + s.history.slice(-4).map(function (x) { return x.round + 'R ' + esc(x.answer) + (x.winnerSeat >= 0 ? ' (' + esc(s.players[x.winnerSeat].name) + ')' : ''); }).join(' · ') + '</p>';
+  return h;
+}
+
 function onClick(e) {
   var el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
@@ -3850,7 +4300,7 @@ function onClick(e) {
     if (k === 'liarCount' || k === 'timerSec' || k === 'spyCount' || k === 'goal' || k === 'maxRounds') patch[k] = +v;
     else if (k === 'stacking' || k === 'joker') patch[k] = v === '1';
     else if (k === 'gameMode') patch[k] = v;
-    else if (k === 'spice' || k === 'mini' || k === 'cat') patch[k] = v;
+    else if (k === 'spice' || k === 'mini' || k === 'cat' || k === 'subMode') patch[k] = v;
     else if (k === 'boardSize') patch[k] = +v;
     else patch.topic = v;
     lobbyMut(function (rm) { return BH_ROOM.updateSetup(rm, me.id, patch); });
@@ -4484,6 +4934,95 @@ function onClick(e) {
   /* ---- 32. 노 땡스! ---- */
   if (actName === 'ntTake') { act({ type: 'take' }); return; }
   if (actName === 'ntPay') { act({ type: 'pay' }); return; }
+
+  /* ---- 33. 텍사스 홀덤 ---- */
+  if (actName === 'hmFold') { act({ type: 'fold' }); return; }
+  if (actName === 'hmCheck') { act({ type: 'check' }); return; }
+  if (actName === 'hmCall') { act({ type: 'call' }); return; }
+  if (actName === 'hmAllin') { act({ type: 'allin' }); return; }
+  if (actName === 'hmNext') { act({ type: 'next' }); return; }
+  if (actName === 'hmRaise') {
+    var hmInp = document.getElementById('hmRaiseTo');
+    var hmTo = parseInt(hmInp ? hmInp.value : (App.ui.hmRaise || ''), 10);
+    if (!isFinite(hmTo)) { toast('레이즈 금액을 입력해 주세요.'); return; }
+    act({ type: 'raise', to: hmTo }); return;
+  }
+  if (actName === 'hmRaiseMin' || actName === 'hmRaiseMax') { act({ type: 'raise', to: +el.getAttribute('data-v') }); return; }
+
+  /* ---- 34. 아발론 ---- */
+  if (actName === 'avPick') {
+    var avT = +el.getAttribute('data-t');
+    var avPv = BH.projectForPlayer(room.gameKey, room.state, seat);
+    var avNeed = (avPv && avPv.questSizes) ? avPv.questSizes[avPv.questNo] : 0;
+    var avArr = (App.ui.avTeam || []).slice();
+    var avIx = avArr.indexOf(avT);
+    if (avIx >= 0) avArr.splice(avIx, 1);
+    else if (avArr.length < avNeed) avArr.push(avT);
+    App.ui.avTeam = avArr; sfx('tap'); render(); return;
+  }
+  if (actName === 'avTeamConfirm') {
+    var avPv2 = BH.projectForPlayer(room.gameKey, room.state, seat);
+    var avNeed2 = (avPv2 && avPv2.questSizes) ? avPv2.questSizes[avPv2.questNo] : 0;
+    var avSel = (App.ui.avTeam || []).slice().sort(function (a, b) { return a - b; });
+    if (avSel.length !== avNeed2) { toast(avNeed2 + '명을 골라 주세요.'); return; }
+    App.ui.avTeam = [];
+    act({ type: 'team', team: avSel }); return;
+  }
+  if (actName === 'avVote') { act({ type: 'vote', approve: el.getAttribute('data-v') === '1' }); return; }
+  if (actName === 'avQuest') { act({ type: 'quest', value: el.getAttribute('data-v') }); return; }
+  if (actName === 'avNext') { act({ type: 'next' }); return; }
+  if (actName === 'avAssassinate') { act({ type: 'assassinate', target: +el.getAttribute('data-t') }); return; }
+
+  /* ---- 35. 마피아 ---- */
+  if (actName === 'maKill') { act({ type: 'kill', target: +el.getAttribute('data-t') }); return; }
+  if (actName === 'maHeal') { act({ type: 'heal', target: +el.getAttribute('data-t') }); return; }
+  if (actName === 'maInvestigate') { act({ type: 'investigate', target: +el.getAttribute('data-t') }); return; }
+  if (actName === 'maReady') { act({ type: 'ready' }); return; }
+  if (actName === 'maEndDiscuss') { act({ type: 'endDiscussion' }); return; }
+  if (actName === 'maVote') { act({ type: 'vote', target: +el.getAttribute('data-t') }); return; }
+  if (actName === 'maSkip') { act({ type: 'skip' }); return; }
+  if (actName === 'maLastwords') {
+    var maInp = document.getElementById('maLastwords');
+    var maTxt = (maInp ? maInp.value : (App.ui.maLast || '')).trim();
+    if (!maTxt) { toast('유언을 입력해 주세요.'); return; }
+    App.ui.maLast = '';
+    act({ type: 'lastwords', text: maTxt.slice(0, 120) }); return;
+  }
+
+  /* ---- 36. 인사이더 게임 ---- */
+  if (actName === 'inAsk') {
+    var inQ = (App.ui.inQuestion || '').trim();
+    if (!inQ) { toast('질문을 입력해 주세요.'); return; }
+    App.ui.inQuestion = '';
+    act({ type: 'ask', text: inQ.slice(0, 120) }); return;
+  }
+  if (actName === 'inToAnswer') { act({ type: 'toAnswer' }); return; }
+  if (actName === 'inGiveUp') { act({ type: 'giveUp' }); return; }
+  if (actName === 'inNext') { act({ type: 'next' }); return; }
+  if (actName === 'inAccuse') { act({ type: 'accuse', target: +el.getAttribute('data-t') }); return; }
+  if (actName === 'inGuess') {
+    var inG = (App.ui.inGuess || '').trim();
+    if (!inG) { toast('정답을 입력해 주세요.'); return; }
+    App.ui.inGuess = '';
+    act({ type: 'guess', word: inG.slice(0, 30) }); return;
+  }
+
+  /* ---- 37. 더 마인드 ---- */
+  if (actName === 'tmPlay') { act({ type: 'play', card: +el.getAttribute('data-c') }); return; }
+  if (actName === 'tmShuriken') { act({ type: 'shuriken', use: el.getAttribute('data-v') === '1' }); return; }
+  if (actName === 'tmNext') { act({ type: 'next' }); return; }
+
+  /* ---- 38. 한국어 말놀이 통합팩 ---- */
+  if (actName === 'wpHint') { act({ type: 'hint' }); return; }
+  if (actName === 'wpPass') { act({ type: 'pass' }); return; }
+  if (actName === 'wpNext') { act({ type: 'next' }); return; }
+  if (actName === 'wpSubmit') {
+    var wpInp = document.getElementById('wpAnswer');
+    var wpTxt = (wpInp ? wpInp.value : (App.ui.wpAnswer || '')).trim();
+    if (!wpTxt) { toast('정답을 입력해 주세요.'); return; }
+    App.ui.wpAnswer = '';
+    act({ type: 'answer', text: wpTxt.slice(0, 20) }); return;
+  }
 }
 
 var composing = false;
@@ -4501,6 +5040,11 @@ function onInput(e) {
     App.enter.code = v; return;
   }
   if (chg === 'guess') { App.ui.guess = el.value; return; }
+  if (chg === 'hmRaiseTo') { App.ui.hmRaise = el.value.replace(/[^0-9]/g, '').slice(0, 7); return; }
+  if (chg === 'wpAnswer') { App.ui.wpAnswer = el.value.slice(0, 20); return; }
+  if (chg === 'maLastwords') { App.ui.maLast = el.value.slice(0, 120); return; }
+  if (chg === 'inQuestion') { App.ui.inQuestion = el.value.slice(0, 60); return; }
+  if (chg === 'inGuess') { App.ui.inGuess = el.value.slice(0, 20); return; }
   if (chg === 'unoDeclare') { App.ui.unoDeclare = !!el.checked; return; }
   if (chg === 'liarFool') {
     var fv = el.checked;

@@ -1266,9 +1266,9 @@
       s.nightPick = fillInt(s.n, -2);
       s.doctorTarget = -2; s.policeTarget = -2;
       s.nightKill = -1; s.nightVictim = -1; s.nightSaved = false;
-      s.votes = fillInt(s.n, -1); s.voteResult = null;
+      s.votes = fillInt(s.n, -1);
       s.ready = fillBool(s.n, false);
-      s.lastWordsSeat = -1; s.lastWords = '';
+      s.lastWordsSeat = -1;
       pushLog(s, '🌙 ' + s.day + '일차 밤이 되었습니다');
     }
 
@@ -1794,7 +1794,7 @@
       s.wordLength = String(state.word || '').length;
       if (!wordReveal) s.word = '';
       if (!insiderReveal) s.insider = -1;
-      if (s.phase === 'accuse' && !insiderReveal) {
+      if (s.phase === 'accuse') {
         for (var i = 0; i < s.n; i++) if (i !== viewer) s.votes[i] = -1;
       }
       s.viewer = viewer;

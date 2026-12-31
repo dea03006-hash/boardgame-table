@@ -1502,7 +1502,7 @@
       s.deckCount = state.deck.length; s.deck = [];
       s.discardCount = state.discard.length;
       s.discard = state.discard.slice(-3);
-      s.peek = (state.peek && state.peek.seat === seat) ? { seat: seat, cards: state.peek.cards.slice() } : null;
+      s.peek = (state.peek && state.peek.seat === seat) ? { seat: seat, cards: (state.peek.cards || []).slice() } : null;
       return s;
     }
     function dispatch(st, act, rnd) {
@@ -1809,6 +1809,9 @@
     s.deck = strArr(s.deck); s.discard = strArr(s.discard);
     s.log = strArr(s.log);
     s.pending = s.pending || null; s.peek = s.peek || null;
+    /* RTDB는 빈 배열([])을 지운다 — peek:{seat, cards:[]} 의 cards가 사라져 돌아와도 []로 복원
+       (projectForPlayer·botAction 이 peek.cards.slice() / peek.cards[0] 를 쓰므로 없으면 예외) */
+    if (s.peek && !Array.isArray(s.peek.cards)) s.peek.cards = [];
     if (s.turnsLeft == null || s.turnsLeft < 1) s.turnsLeft = 1;
     if (s.nextUid == null) s.nextUid = 1;
     if (!s.phase) s.phase = 'play';

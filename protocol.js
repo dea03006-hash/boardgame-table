@@ -42,7 +42,13 @@
     baduk:    { name: '바둑', min: 2, max: 2, bots: true,  botTarget: 2 },
     shogi:    { name: '쇼기', min: 2, max: 2, bots: true,  botTarget: 2 },
     skull:    { name: '스컬', min: 3, max: 6, bots: true,  botTarget: 4 },
-    nothanks: { name: '노 땡스!', min: 3, max: 7, bots: true, botTarget: 4 }
+    nothanks: { name: '노 땡스!', min: 3, max: 7, bots: true, botTarget: 4 },
+    holdem:   { name: '텍사스 홀덤', min: 2, max: 8, bots: true, botTarget: 4 },
+    avalon:   { name: '아발론', min: 5, max: 10, bots: true, botTarget: 5 },
+    mafia:    { name: '마피아', min: 4, max: 10, bots: true, botTarget: 5 },
+    insider:  { name: '인사이더 게임', min: 4, max: 8, bots: false, botTarget: 0 },
+    themind:  { name: '더 마인드', min: 2, max: 4, bots: false, botTarget: 0 },
+    wordpack: { name: '한국어 말놀이 통합팩', min: 1, max: 10, bots: true, botTarget: 4 }
   };
   var GAME_KEYS = Object.keys(GAMES);
 
@@ -109,7 +115,8 @@
     chess: 'classic', tilemeld: 'classic', sheriff: 'classic',
     topten: 'speed', adultpack: 'speed', dictator: 'speed',
     sheriffbag: 'speed', boomcat: 'speed', robo77: 'speed',
-    janggi: 'speed', baduk: 'speed', shogi: 'speed', skull: 'speed', nothanks: 'speed'
+    janggi: 'speed', baduk: 'speed', shogi: 'speed', skull: 'speed', nothanks: 'speed',
+    holdem: 'speed', avalon: 'speed', mafia: 'speed', insider: 'speed', themind: 'speed', wordpack: 'speed'
   };
   function defaultModeFor(gameKey) {
     if (root.BH_MODES && root.BH_MODES.defaultMode) return root.BH_MODES.defaultMode(gameKey);
@@ -148,6 +155,9 @@
     }
     if (gameKey === 'baduk') {
       return { boardSize: 13, gameMode: gm };
+    }
+    if (gameKey === 'wordpack') {
+      return { subMode: 'random', gameMode: gm };
     }
     return { gameMode: gm };
   }
@@ -445,6 +455,13 @@
         if (bs !== 13 && bs !== 19) return fail('클래식 판은 13×13 또는 19×19만 고를 수 있어요.');
         st.boardSize = bs;
       }
+    } else if (key === 'wordpack') {
+      if (patch.subMode != null) {
+        var sm = String(patch.subMode);
+        var validSm = sm === 'random' || (root.BH_GAMES8_WORD && root.BH_GAMES8_WORD.SUBIDS && root.BH_GAMES8_WORD.SUBIDS.indexOf(sm) >= 0);
+        if (!validSm) return fail('없는 말놀이 모드예요.');
+        st.subMode = sm;
+      }
     }
     out.setup = st;
     touch(out, nowMs(opts));
@@ -537,21 +554,29 @@
         st = B.Skull.createState({ players: ps.length, names: names, bots: bots.slice(), gameMode: gameMode }, r);
       } else if (key === 'nothanks') {
         st = B.NoThanks.createState({ players: ps.length, names: names, bots: bots.slice(), gameMode: gameMode }, r);
+      } else if (root.BH_G78 && root.BH_G78.isKey(key)) {
+        /* 38종 신작 6종 — games78 어댑터(holdem·avalon·mafia·insider·themind·wordpack) */
+        st = root.BH_G78.createState(key, {
+          names: names, bots: bots.slice(), gameMode: gameMode,
+          subMode: setup.subMode || 'random', rng: r
+        });
       }
     } catch (e) {
       return fail('게임 세팅 중 오류: ' + e.message);
     }
     if (!st) return fail('게임을 시작하지 못했어요.');
+    var info78 = (root.BH_G78 && root.BH_G78.isKey(key)) ? root.BH_G78.stateInfo(key, st) : null;
+    var seatN = info78 ? info78.n : st.n;
     var out = clone(room);
     out.status = 'playing';
     out.state = st;
     if (B.shapeOfState) out.stateShape = B.shapeOfState(st);
-    out.seatCount = st.n;
-    out.seatNames = st.names ? st.names.slice() : names.slice();
-    var sBots = new Array(st.n).fill(false);
-    for (var i = 0; i < st.n; i++) {
+    out.seatCount = seatN;
+    out.seatNames = info78 ? info78.names.slice() : (st.names ? st.names.slice() : names.slice());
+    var sBots = new Array(seatN).fill(false);
+    for (var i = 0; i < seatN; i++) {
       var roomBot = ps[i] ? !!ps[i].bot : false;
-      var engBot = (st.bots && st.bots.length > i) ? !!st.bots[i] : false;
+      var engBot = info78 ? !!info78.bots[i] : ((st.bots && st.bots.length > i) ? !!st.bots[i] : false);
       sBots[i] = roomBot || engBot;
     }
     if (key === 'gems') for (i = 0; i < st.n; i++) sBots[i] = !!st.players[i].bot;
@@ -1410,6 +1435,14 @@
       } else return fail('알 수 없는 동작이에요.');
     }
 
+    /* ---------- 38종 신작 6종 (games78 어댑터: holdem·avalon·mafia·insider·themind·wordpack) ---------- */
+    else if (root.BH_G78 && root.BH_G78.isKey(key)) {
+      if (state.over) return fail('이미 끝난 게임이에요.');
+      var r78 = root.BH_G78.applyAction(key, state, seat, act, rng || Math.random);
+      if (!r78 || !r78.ok) return fail((r78 && r78.error) || '할 수 없는 동작이에요.');
+      ns = r78.state;
+    }
+
     else return fail('알 수 없는 게임이에요.');
 
     if (!ns) return fail(msg || '할 수 없는 동작이에요.');
@@ -1735,6 +1768,11 @@
       if (!seatBot(s.turn)) return null;
       var nta = B.NoThanks.botAction(s, s.turn);
       return nta ? { actorId: actorFor(s.turn), action: nta } : null;
+    }
+    if (root.BH_G78 && root.BH_G78.isKey(key)) {
+      var st78 = root.BH_G78.nextBotStep(key, s, seatBot);
+      if (!st78) return null;
+      return { actorId: actorFor(st78.seat), action: st78.action };
     }
     return null;
   }

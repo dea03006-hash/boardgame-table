@@ -22,6 +22,16 @@
   var CH_NAME = 'bgh-online-rooms-v1';
   var LS_PREFIX = 'bgh.online.room.';
   var statusCb = null;
+  /* SSE 정상 연결 중엔 폴링 OFF. 끊겼을 때만 4s → 8s → 15s 백오프 폴링 (월 10GB 다운로드 절약) */
+  var POLL_DELAYS = [4000, 8000, 15000];
+  var botDriver = false;       /* 이 탭이 방장으로 봇을 돌리는 중인가 (백그라운드에서도 폴링 유지) */
+  var activeSubs = [];         /* 구독별 wake 훅 — setBotDriver 변경 시 깨운다 */
+  function setBotDriver(on) {
+    on = !!on;
+    if (on === botDriver) return;
+    botDriver = on;
+    for (var i = 0; i < activeSubs.length; i++) { try { activeSubs[i](); } catch (e) {} }
+  }
 
   function clone(o) { return o == null ? null : JSON.parse(JSON.stringify(o)); }
   function config() { return root.BH_FIREBASE_CONFIG || {}; }
@@ -260,6 +270,8 @@
       },
       subscribe: function (code, cb) {
         var closed = false, lastJson = null, lastRev = null, inflight = false;
+        var sseReady = false;      /* EventSource 정상(open 수신 또는 put/patch/keep-alive 수신) → 폴링 중지 */
+        var pollTimer = null, pollStep = 0, paused = false;
         /* Firestore/Firebase RTDB REST 스트림은 event: put / patch / keep-alive / cancel 이름 있는 이벤트로 보낸다.
            lastJson은 콜백이 성공한 뒤에만 갱신해, 콜백 예외가 한 번 나도 다음 갱신에 다시 시도하게 한다.
            rev는 단조 증가 — 늦게 도착한 폴링/초기 GET이 이미 반영한 최신 rev보다 작으면 무시한다. (구독은 방 코드별이라 코드가 바뀌면 새로 시작) */
@@ -276,8 +288,14 @@
           }
         };
         localDeliver[code] = deliver;
-        var refresh = function () {
+        var hiddenNow = function () {
+          try { return !!(root.document && root.document.visibilityState === 'hidden'); } catch (e) { return false; }
+        };
+        var shouldPause = function () { return hiddenNow() && !botDriver; };
+        /* force=true : 이벤트(SSE patch·cancel·화면 복귀)에 의한 1회 동기화 — 백그라운드여도 실행 가능하나 폴링은 아님 */
+        var refresh = function (force) {
           if (closed || inflight) return;
+          if (!force && shouldPause()) return;
           inflight = true;
           fetchRoom(code).then(function (g) { inflight = false; if (!closed) { setStatus('online'); deliver(g.room); } })
             .catch(function () { inflight = false; if (!closed) setStatus('reconnecting'); });
@@ -285,35 +303,78 @@
         var refreshTimer = null;
         var scheduleRefresh = function () {
           if (closed || refreshTimer) return;
-          refreshTimer = setTimeout(function () { refreshTimer = null; refresh(); }, 30);
+          refreshTimer = setTimeout(function () { refreshTimer = null; refresh(true); }, 30);
         };
+        var stopPoll = function () { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } };
+        var schedulePoll = function () {
+          if (closed || pollTimer || sseReady) return;
+          if (shouldPause()) { paused = true; return; }
+          var delays = (T._pollDelays && T._pollDelays.length) ? T._pollDelays : POLL_DELAYS;
+          var d = delays[Math.min(pollStep, delays.length - 1)];
+          pollTimer = setTimeout(function () {
+            pollTimer = null;
+            if (closed || sseReady) return;
+            if (shouldPause()) { paused = true; return; }
+            refresh(false);
+            pollStep = Math.min(pollStep + 1, delays.length - 1);
+            schedulePoll();
+          }, d);
+        };
+        var markSseUp = function () {
+          sseReady = true; pollStep = 0; paused = false; stopPoll(); setStatus('online');
+        };
+        var markSseDown = function () {
+          sseReady = false; setStatus('reconnecting'); schedulePoll();
+        };
+        var onVis = function () {
+          if (closed) return;
+          if (hiddenNow()) {
+            /* 화면 숨김: 봇을 돌리는 방장 탭이 아니면 폴링 일시정지 (SSE 연결은 유지) */
+            if (!botDriver) { stopPoll(); paused = true; }
+          } else {
+            paused = false;
+            refresh(true);                 /* 화면 복귀 시 즉시 1회 동기화 */
+            if (sseReady) stopPoll(); else { pollStep = 0; schedulePoll(); }
+          }
+        };
+        var wake = function () {
+          if (closed) return;
+          if (hiddenNow() && !botDriver) { stopPoll(); paused = true; return; }
+          paused = false;
+          if (!sseReady) schedulePoll();
+        };
+        activeSubs.push(wake);
         var es = null;
         try {
           if (typeof EventSource !== 'undefined') {
             es = new EventSource(url(code));
-            es.onopen = function () { setStatus('online'); };
-            es.onerror = function () { setStatus('reconnecting'); };
+            es.onopen = function () { markSseUp(); };
+            es.onerror = function () { markSseDown(); };
             var onStream = function (ev) {
               var msg;
               try { msg = JSON.parse(ev.data); } catch (e) { return; }
               if (!msg) return;
-              setStatus('online');
+              if (!sseReady) markSseUp(); else setStatus('online');
               if (msg.path === '/') deliver(msg.data == null ? null : decodeRoom(msg.data));
               else scheduleRefresh(); /* patch: 부분 갱신 → 즉시 다시 읽어 전체 반영 */
             };
             if (es.addEventListener) {
               es.addEventListener('put', onStream);
               es.addEventListener('patch', onStream);
-              es.addEventListener('keep-alive', function () { setStatus('online'); });
-              es.addEventListener('cancel', function () { refresh(); });
+              es.addEventListener('keep-alive', function () { markSseUp(); });
+              es.addEventListener('cancel', function () { sseReady = false; refresh(true); schedulePoll(); });
             }
-            es.onmessage = onStream; /* 이름 없는 메시지 구현도 대부 */
+            es.onmessage = onStream; /* 이름 없는 메시지 구현도 대비 */
           }
         } catch (e) { es = null; }
-        var poll = setInterval(refresh, 4000);
-        refresh();
+        if (root.document && root.document.addEventListener) root.document.addEventListener('visibilitychange', onVis);
+        /* SSE가 끊겼을 때만 도는 백오프 폴링. SSE가 정상(open/keep-alive/put)이면 schedulePoll은 아무것도 하지 않는다. */
+        schedulePoll();
+        refresh(true);
         return function () {
-          closed = true; clearInterval(poll);
+          closed = true; stopPoll();
+          var ai = activeSubs.indexOf(wake); if (ai >= 0) activeSubs.splice(ai, 1);
+          if (root.document && root.document.removeEventListener) root.document.removeEventListener('visibilitychange', onVis);
           if (refreshTimer) clearTimeout(refreshTimer);
           if (localDeliver[code] === deliver) delete localDeliver[code];
           if (es) { try { es.close(); } catch (e) {} }
@@ -326,6 +387,8 @@
   var adapter = Local;
   var T = {
     mode: 'local', status: 'online', label: Local.label, detail: Local.detail,
+    _pollDelays: POLL_DELAYS,
+    setBotDriver: setBotDriver,
     onStatus: function (cb) { statusCb = cb; },
     init: function () {
       var m = detectMode();

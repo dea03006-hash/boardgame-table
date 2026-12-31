@@ -1654,3 +1654,54 @@ button.mc-card { cursor: pointer; }
 .ap-banned { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 4px 0; font-size: 13px; font-weight: 800; }
 .ap-ban { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
 .ap-hint { font-family: Jua, sans-serif; font-size: 40px; letter-spacing: 6px; text-align: center; color: #1D4ED8; padding: 6px 0; }
+
+/* ============ 5차B·5차C 신작 6종: 홀덤 · 아발론 · 마피아 · 인사이더 · 더 마인드 · 말놀이 통합팩 ============ */
+/* --- 텍사스 홀덤 --- */
+.hm-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 6px 0 8px; }
+.hm-p { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 10px; background: rgba(247,243,232,.12); border: 1.5px solid rgba(247,243,232,.22); font-size: 12px; font-weight: 700; min-width: 0; }
+.hm-p.me { background: rgba(242,181,68,.22); border-color: var(--amber); }
+.hm-p.on { box-shadow: 0 0 0 2px var(--amber) inset; }
+.hm-p.folded { opacity: .45; }
+.hm-p-top { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.hm-p-chips { color: var(--text-on-felt-sub); font-size: 11.5px; }
+.hm-tag { display: inline-block; font-size: 10.5px; padding: 1px 5px; border-radius: 6px; background: var(--amber); color: #2a1a05; font-weight: 800; }
+.hm-tag.off { background: rgba(255,255,255,.18); color: var(--ivory); }
+.hm-cards { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.hm-card { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 52px; padding: 0 5px; border-radius: 8px; background: #fffdf6; color: #1d1a16; border: 1.5px solid #b9a07a; box-shadow: 0 2px 0 #a88f66; font-family: "Jua", Pretendard, sans-serif; font-size: 17px; font-weight: 900; }
+.hm-card.red { color: #b91c1c; }
+.hm-card.big { min-width: 58px; height: 78px; font-size: 24px; }
+.hm-card.mini { min-width: 30px; height: 40px; font-size: 14px; }
+.hm-raise { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.hm-raise .input { flex: 1 1 110px; min-width: 90px; }
+.hm-raise-input { max-width: 130px; }
+.hm-res-line { display: flex; align-items: center; gap: 6px; padding: 4px 2px; border-bottom: 1px dashed rgba(0,0,0,.08); font-size: 13px; flex-wrap: wrap; }
+.hm-mini { font-size: 11.5px; color: var(--ink-sub); font-weight: 700; }
+/* --- 아발론 --- */
+.av-track { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.av-quest { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; border-radius: 9px; background: #efe7d3; border: 1.5px solid #d9c9a8; font-size: 11px; font-weight: 800; color: var(--ink); }
+.av-quest.cur { border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber) inset; }
+.av-quest.pass { background: #dcfce7; border-color: #16a34a; }
+.av-quest.fail { background: #fde2e1; border-color: #dc2626; }
+.av-q-no { font-size: 12px; }
+.av-q-res { font-size: 11px; }
+.av-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.av-pick { display: flex; align-items: center; gap: 5px; min-height: 44px; padding: 6px 8px; border-radius: 10px; border: 1.5px solid #d9c9a8; background: #fffdf6; color: var(--ink); font-weight: 800; font-size: 13px; text-align: left; cursor: pointer; }
+.av-pick.on { background: var(--amber); border-color: #7d510c; color: #2a1a05; }
+.av-pick.me { border-style: dashed; }
+/* --- 인사이더 / 마피아 공용 타이머 --- */
+.timer-face { font-family: "Jua", Pretendard, sans-serif; color: var(--ink); }
+.timer-face.warn { color: var(--ruby); }
+/* --- 더 마인드 --- */
+.tm-hand { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.tm-card { min-width: 64px; height: 88px; border-radius: 12px; border: 2px solid #1d4ed8; background: linear-gradient(160deg, #eff6ff, #bfdbfe); color: #1e3a8a; font-family: "Jua", Pretendard, sans-serif; font-size: 30px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 0 #1e40af; }
+.tm-card:active { transform: translateY(2px); box-shadow: 0 1px 0 #1e40af; }
+.tm-played { display: inline-block; padding: 1px 7px; border-radius: 7px; background: #e0e7ff; color: #1e3a8a; border: 1px solid #93c5fd; font-weight: 800; }
+/* --- 한국어 말놀이 통합팩 --- */
+.wp-prompt { font-family: "Jua", Pretendard, sans-serif; font-size: 24px; line-height: 1.35; color: var(--ink); text-align: center; word-break: keep-all; padding: 6px 4px; }
+.wp-hints { margin: 8px 0 0; padding-left: 18px; font-size: 13px; font-weight: 700; color: var(--ink-sub); }
+.wp-hints li { margin-bottom: 3px; }
+.wp-chain { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 6px 0; font-size: 15px; }
+.wp-chain b { font-family: "Jua", Pretendard, sans-serif; font-size: 26px; color: var(--ink); }
+.wp-chip { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #efe7d3; border: 1px solid #d9c9a8; font-size: 12px; font-weight: 800; }
+.wp-reveal .panel-head h3 { font-size: 20px; color: var(--leaf); }
+.wp-qpanel .panel-head h3 { color: var(--ink); }

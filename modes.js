@@ -27,7 +27,8 @@
     chess: 'classic', tilemeld: 'classic', sheriff: 'classic',
     topten: 'speed', adultpack: 'speed', dictator: 'speed',
     sheriffbag: 'speed', boomcat: 'speed', robo77: 'speed',
-    janggi: 'speed', baduk: 'speed', shogi: 'speed', skull: 'speed', nothanks: 'speed'
+    janggi: 'speed', baduk: 'speed', shogi: 'speed', skull: 'speed', nothanks: 'speed',
+    holdem: 'speed', avalon: 'speed', mafia: 'speed', insider: 'speed', themind: 'speed', wordpack: 'speed'
   };
 
   /* one-line core difference shown under the ⚡/👑 toggle (instant swap) */
@@ -159,6 +160,30 @@
     nothanks: {
       speed: '⚡ 카드 18장(15장 제외) · 시작 칩 8개 · 최저점 승리',
       classic: '👑 카드 24장(9장 제외) · 시작 칩 11개 · 최저점 승리'
+    },
+    holdem: {
+      speed: '⚡ 칩 500 · 블라인드 4핸드마다 2배 · 최대 30핸드',
+      classic: '👑 칩 1,500 · 블라인드 8핸드마다 2배 · 최대 60핸드'
+    },
+    avalon: {
+      speed: '⚡ 기본 레지스탕스 룰 — 특수 역할·암살 없이 퀘스트 3승',
+      classic: '👑 멀린·퍼시벌·모르가나·암살자 특수 역할 풀 + 암살 페이즈'
+    },
+    mafia: {
+      speed: '⚡ 30초 토론 · 간편 밤(마피아 공격 + 경찰 조사) · 유언 없음',
+      classic: '👑 특수직 풀(의사·경찰) · 마피아→의사→경찰 밤 행동 · 처형 후 유언 · 60초 토론'
+    },
+    insider: {
+      speed: '⚡ 1라운드 · 질문 2분 · 정답 맞히고 인사이더 지목',
+      classic: '👑 3라운드 점수제 · 질문 3분'
+    },
+    themind: {
+      speed: '⚡ 목표 레벨 5 · 목숨 = 인원수 · 수리검 1',
+      classic: '👑 목표 레벨 10 · 목숨 = 인원수 · 수리검 1'
+    },
+    wordpack: {
+      speed: '⚡ 5라운드 · 힌트/패스 없이 빠른 승부',
+      classic: '👑 10라운드 점수전 · 힌트(힌트당 −25점)/패스 사용 가능'
     }
   };
 
