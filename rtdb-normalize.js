@@ -151,6 +151,8 @@
   /* Firebase 왕복 후(또는 아무 때나) 상태를 온전하게 복원 */
   function healRoomState(gameKey, state, shape) {
     if (!state) return state;
+    /* 독립 플러그인(BH_PLUGINS: games9~25 + 향후 추가분) — 플러그인 전용 normalize 로 복원 */
+    if (root.BH_PLUGIN_ADAPTER && root.BH_PLUGIN_ADAPTER.has(gameKey)) return root.BH_PLUGIN_ADAPTER.normalize(gameKey, state);
     /* 38종 신작 6종(games7 5종 + wordpack)은 각 모듈의 전용 normalize가 RTDB 왕복을 복원한다 */
     if (root.BH_G78 && root.BH_G78.isKey(gameKey)) return root.BH_G78.normalize(gameKey, state);
     var s = state;

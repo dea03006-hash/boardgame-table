@@ -1601,6 +1601,8 @@
   BH.projectForPlayer = function (gameKey, state, seat) {
     if (!state) return null;
     if (typeof seat !== 'number' || isNaN(seat)) seat = -1;
+    /* 독립 플러그인(BH_PLUGINS) 은 플러그인 자체의 비밀 마스킹 투영을 사용 */
+    if (root.BH_PLUGIN_ADAPTER && root.BH_PLUGIN_ADAPTER.has(gameKey)) return root.BH_PLUGIN_ADAPTER.projectForPlayer(gameKey, state, seat);
     var s = clone(state);
     s.viewer = seat;
     if (gameKey === 'liar') return projectLiar(s, state, seat);

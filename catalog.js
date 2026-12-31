@@ -284,6 +284,11 @@
     }
   ];
 
+  /* 독립 플러그인(BH_PLUGINS) 메타를 실행 시점에 동적으로 덧붙인다 (games9~·향후 추가분 자동) */
+  if (root.BH_PLUGIN_ADAPTER && typeof root.BH_PLUGIN_ADAPTER.extendCatalog === 'function') {
+    root.BH_PLUGIN_ADAPTER.extendCatalog(GAMES);
+  }
+
   function norm(s) { return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ''); }
 
   function haystack(g) {

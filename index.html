@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#1B4332">
-<title>보드게임 테이블 · 실시간 온라인 (1~10인 · 38종)</title>
-<meta name="description" content="디코 공유용 실시간 멀티플레이 보드게임 테이블 — 오목·오셀로·야추·보석 상인·라이어 게임·한밤의 늑대·성채의 도시 + 스파이폴·거짓말 주점·궁정 음모·비밀 편지·숫자 6줄·컵케이크 타임! + 벌레 포커·컬러 원카드·카지노 다이스·비밀 코드·체스! + 세계일주 보드·타일 멜드·황야의 보안관! + 탑텐 TV·어른들의 진실 질문·비밀 의회·국경 검문소·폭탄냥이·숫자 77! + 장기·바둑·쇼기·스컬·노 땡스! + 텍사스 홀덤·아발론·마피아·인사이더 게임·더 마인드·한국어 말놀이 통합팩(20모드)! (1~10인 · 총 38종 · 검색/필터)">
+<title>보드게임 테이블 · 실시간 온라인</title>
+<meta name="description" content="디코 공유용 실시간 멀티플레이 보드게임 테이블 — 오프라인·온라인 보드게임 도감 · 검색/장르/인원 필터 · AI 봇 대전">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
   <header class="topbar">
     <div class="brand">
       <h1>🎲 보드게임 테이블</h1>
-      <small>실시간 온라인 · 디코 공유용 · 38종 게임 · 1~10인</small>
+      <small id="brandCount">실시간 온라인 · 디코 공유용 · 보드게임 도감 · 1~10인</small>
     </div>
     <div class="top-right">
       <span id="roomChip" class="room-chip" hidden></span>
@@ -32,6 +32,27 @@
 <script src="games5.js"></script>
 <script src="games6.js"></script>
 <script src="plugin-registry.js"></script>
+<!-- 독립 플러그인 모듈 (BH_PLUGINS 자동 등록) — 새 게임은 여기에 <script> 한 줄만 추가하면 자동 편입 -->
+<script src="games9_trump_bet.js"></script>
+<script src="games10_trump_kr.js"></script>
+<script src="games11_trump_trick.js"></script>
+<script src="games12_party_card.js"></script>
+<script src="games13_deduce_heavy.js"></script>
+<script src="games14_abstract_tile.js"></script>
+<script src="games15_tile_coop.js"></script>
+<script src="games16_carc_deck.js"></script>
+<script src="games17_final3.js"></script>
+<script src="games18_catan.js"></script>
+<script src="games19_ttr.js"></script>
+<script src="games20_telestrations.js"></script>
+<script src="games21_bohnanza.js"></script>
+<script src="games22_chinatown.js"></script>
+<script src="games23_clank.js"></script>
+<script src="games24_mars.js"></script>
+<script src="games25_wingspan.js"></script>
+<script src="games26_everdell.js"></script>
+<script src="games27_century3.js"></script>
+<script src="plugin-adapter.js"></script>
 <script src="games7.js"></script>
 <script src="games8_word.js"></script>
 <script src="games78.js"></script>
@@ -39,6 +60,7 @@
 <script src="catalog.js"></script>
 <script src="modes.js"></script>
 <script src="protocol.js"></script>
+<script src="plugin-view.js"></script>
 <script src="transport.js"></script>
 <script src="app.js"></script>
 </body>

@@ -50,6 +50,10 @@
     themind:  { name: '더 마인드', min: 2, max: 4, bots: false, botTarget: 0 },
     wordpack: { name: '한국어 말놀이 통합팩', min: 1, max: 10, bots: true, botTarget: 4 }
   };
+  /* 독립 플러그인(BH_PLUGINS) 게임을 GAMES 레지스트리에 동적으로 합친다 (games9~25 + 향후 추가분 자동) */
+  if (root.BH_PLUGIN_ADAPTER && typeof root.BH_PLUGIN_ADAPTER.extendProtocolGames === 'function') {
+    root.BH_PLUGIN_ADAPTER.extendProtocolGames(GAMES);
+  }
   var GAME_KEYS = Object.keys(GAMES);
 
   function E() { return root.BH; }
@@ -118,6 +122,10 @@
     janggi: 'speed', baduk: 'speed', shogi: 'speed', skull: 'speed', nothanks: 'speed',
     holdem: 'speed', avalon: 'speed', mafia: 'speed', insider: 'speed', themind: 'speed', wordpack: 'speed'
   };
+  if (root.BH_PLUGIN_ADAPTER) {
+    var _PM = root.BH_PLUGIN_ADAPTER.modeDefaults();
+    for (var _pmk in _PM) { if (Object.prototype.hasOwnProperty.call(_PM, _pmk) && !MODE_DEFAULTS[_pmk]) MODE_DEFAULTS[_pmk] = _PM[_pmk]; }
+  }
   function defaultModeFor(gameKey) {
     if (root.BH_MODES && root.BH_MODES.defaultMode) return root.BH_MODES.defaultMode(gameKey);
     return MODE_DEFAULTS[gameKey] || 'speed';
@@ -554,6 +562,11 @@
         st = B.Skull.createState({ players: ps.length, names: names, bots: bots.slice(), gameMode: gameMode }, r);
       } else if (key === 'nothanks') {
         st = B.NoThanks.createState({ players: ps.length, names: names, bots: bots.slice(), gameMode: gameMode }, r);
+      } else if (root.BH_PLUGIN_ADAPTER && root.BH_PLUGIN_ADAPTER.has(key)) {
+        /* 독립 플러그인(BH_PLUGINS) — games9~25 + 향후 추가분 자동 */
+        st = root.BH_PLUGIN_ADAPTER.createState(key, {
+          names: names, bots: bots.slice(), gameMode: gameMode
+        }, r);
       } else if (root.BH_G78 && root.BH_G78.isKey(key)) {
         /* 38종 신작 6종 — games78 어댑터(holdem·avalon·mafia·insider·themind·wordpack) */
         st = root.BH_G78.createState(key, {
@@ -566,17 +579,18 @@
     }
     if (!st) return fail('게임을 시작하지 못했어요.');
     var info78 = (root.BH_G78 && root.BH_G78.isKey(key)) ? root.BH_G78.stateInfo(key, st) : null;
-    var seatN = info78 ? info78.n : st.n;
+    var pinfo = (!info78 && root.BH_PLUGIN_ADAPTER && root.BH_PLUGIN_ADAPTER.has(key)) ? root.BH_PLUGIN_ADAPTER.stateInfo(key, st) : null;
+    var seatN = info78 ? info78.n : (pinfo ? pinfo.n : st.n);
     var out = clone(room);
     out.status = 'playing';
     out.state = st;
     if (B.shapeOfState) out.stateShape = B.shapeOfState(st);
     out.seatCount = seatN;
-    out.seatNames = info78 ? info78.names.slice() : (st.names ? st.names.slice() : names.slice());
+    out.seatNames = info78 ? info78.names.slice() : (pinfo ? pinfo.names.slice() : (st.names ? st.names.slice() : names.slice()));
     var sBots = new Array(seatN).fill(false);
     for (var i = 0; i < seatN; i++) {
       var roomBot = ps[i] ? !!ps[i].bot : false;
-      var engBot = info78 ? !!info78.bots[i] : ((st.bots && st.bots.length > i) ? !!st.bots[i] : false);
+      var engBot = info78 ? !!info78.bots[i] : (pinfo ? !!pinfo.bots[i] : ((st.bots && st.bots.length > i) ? !!st.bots[i] : false));
       sBots[i] = roomBot || engBot;
     }
     if (key === 'gems') for (i = 0; i < st.n; i++) sBots[i] = !!st.players[i].bot;
@@ -1435,6 +1449,13 @@
       } else return fail('알 수 없는 동작이에요.');
     }
 
+    /* ---------- 독립 플러그인 (BH_PLUGINS: games9~25 + 향후 추가분 자동) ---------- */
+    else if (root.BH_PLUGIN_ADAPTER && root.BH_PLUGIN_ADAPTER.has(key)) {
+      var rp = root.BH_PLUGIN_ADAPTER.applyAction(key, state, seat, act, rng || Math.random);
+      if (!rp || !rp.ok) return fail((rp && rp.error) || '할 수 없는 동작이에요.');
+      ns = rp.state;
+    }
+
     /* ---------- 38종 신작 6종 (games78 어댑터: holdem·avalon·mafia·insider·themind·wordpack) ---------- */
     else if (root.BH_G78 && root.BH_G78.isKey(key)) {
       if (state.over) return fail('이미 끝난 게임이에요.');
@@ -1768,6 +1789,11 @@
       if (!seatBot(s.turn)) return null;
       var nta = B.NoThanks.botAction(s, s.turn);
       return nta ? { actorId: actorFor(s.turn), action: nta } : null;
+    }
+    if (root.BH_PLUGIN_ADAPTER && root.BH_PLUGIN_ADAPTER.has(key)) {
+      var pstep = root.BH_PLUGIN_ADAPTER.nextBotStep(key, s, seatBot);
+      if (!pstep) return null;
+      return { actorId: actorFor(pstep.seat), action: pstep.action };
     }
     if (root.BH_G78 && root.BH_G78.isKey(key)) {
       var st78 = root.BH_G78.nextBotStep(key, s, seatBot);

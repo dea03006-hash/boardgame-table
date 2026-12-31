@@ -187,6 +187,16 @@
     }
   };
 
+  /* 독립 플러그인(BH_PLUGINS) 기본 모드·모드 설명을 동적으로 합친다 */
+  if (root.BH_PLUGIN_ADAPTER) {
+    var _pd = root.BH_PLUGIN_ADAPTER.modeDefaults();
+    for (var _pk in _pd) { if (Object.prototype.hasOwnProperty.call(_pd, _pk) && !DEFAULTS[_pk]) DEFAULTS[_pk] = _pd[_pk]; }
+    var _pks = root.BH_PLUGIN_ADAPTER.keys();
+    for (var _pi = 0; _pi < _pks.length; _pi++) {
+      if (!INFO[_pks[_pi]]) { var _mi = root.BH_PLUGIN_ADAPTER.modeInfo(_pks[_pi]); if (_mi) INFO[_pks[_pi]] = _mi; }
+    }
+  }
+
   function isMode(m) { return m === 'speed' || m === 'classic'; }
   function norm(gameKey, mode) {
     if (isMode(mode)) return mode;

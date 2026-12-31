@@ -120,6 +120,11 @@ var GAME_INFO = {
   themind:  { name: '더 마인드',   emoji: '🧠', tag: '2~4인',  desc: '1~100 숫자 카드 오름차순 무언 제출 협동 · 목숨 · 수리검' },
   wordpack: { name: '한국어 말놀이 통합팩', emoji: '🔤', tag: '1~10인', desc: '20가지 한국어 말놀이·퀴즈 · 5/10라운드 · 힌트/패스 · 봇 가능' }
 };
+/* 독립 플러그인(BH_PLUGINS) 게임 메타를 동적으로 합친다 (games9~25 + 향후 추가분 자동) */
+if (window.BH_PLUGIN_ADAPTER) {
+  var _pgm = BH_PLUGIN_ADAPTER.gameInfoMap();
+  for (var _pgk in _pgm) { if (Object.prototype.hasOwnProperty.call(_pgm, _pgk) && !GAME_INFO[_pgk]) GAME_INFO[_pgk] = _pgm[_pgk]; }
+}
 var WW_ROLE_ORDER = ['wolf', 'minion', 'seer', 'robber', 'troublemaker', 'insomniac', 'hunter', 'tanner', 'villager'];
 var WW_NIGHT_INFO = {
   wolf: { title: '늑대 차례', emoji: '🐺', who: '늑대인 사람만 화면을 봐 주세요.', btn: '🐺 늑대다 — 동료 확인' },
@@ -566,6 +571,17 @@ function scheduleBot() {
 /* =====================================================================
    RENDER — root
    ===================================================================== */
+function paintDynamicCounts() {
+  var n = (window.BH_CATALOG && BH_CATALOG.GAMES) ? BH_CATALOG.GAMES.length : 0;
+  if (!n) return;
+  try {
+    document.title = '보드게임 테이블 · 실시간 온라인 (1~10인 · ' + n + '종)';
+    var bc = document.getElementById('brandCount');
+    if (bc) bc.textContent = '실시간 온라인 · 디코 공유용 · ' + n + '종 게임 · 1~10인';
+    var md = document.querySelector('meta[name="description"]');
+    if (md) md.setAttribute('content', '디코 공유용 실시간 멀티플레이 보드게임 테이블 — 전체 ' + n + '종 게임 도감 · 검색/장르/인원 필터 · AI 봇 대전 (1~10인)');
+  } catch (e) {}
+}
 function paintBadge() {
   var badge = $('#modeBadge'), txt = $('#modeText');
   if (!badge || !txt) return;
@@ -601,6 +617,9 @@ function render() {
       '<div class="row mt10"><button class="btn amber" data-act="reloadNow">🔄 새로고침</button><button class="btn" data-act="home">🏠 처음으로</button></div></section>';
   }
   scr.innerHTML = html;
+  if (window.BH_PLUGIN_VIEW && typeof BH_PLUGIN_VIEW.afterRender === 'function') {
+    try { BH_PLUGIN_VIEW.afterRender(scr); } catch (e) {}
+  }
   if (keep) {
     var el = document.getElementById(keep.id);
     if (el && 'value' in el) {
@@ -965,6 +984,10 @@ function lobbySetupHtml(room, host) {
       '<button class="chip' + ((st.subMode || 'random') === 'random' ? ' on' : '') + '" data-act="lSetup" data-k="subMode" data-v="random"' + dis + '>🎲 랜덤(매 라운드)</button>' +
       wpSub.map(function (sm) { return '<button class="chip' + (st.subMode === sm.id ? ' on' : '') + '" data-act="lSetup" data-k="subMode" data-v="' + sm.id + '"' + dis + '>' + sm.emoji + ' ' + esc(sm.name) + '</button>'; }).join('') + '</div>';
     h += '<p class="small-note">세팅 요약: ' + n + '명 (1~10인) · ' + (mode === 'speed' ? '⚡ 5라운드 · 힌트/패스 없이 빠른 승부' : '👑 10라운드 · 힌트(힌트당 −25점)/패스 가능') + ' · 20모드 698문항 + 끝말잇기 사전 689낱말 · 정답 100점 + 연속 보너스 · 봇 가능</p>';
+  } else if (window.BH_PLUGIN_ADAPTER && BH_PLUGIN_ADAPTER.has(key)) {
+    var pgInfo = GAME_INFO[key] || {};
+    var pgG = BH_ROOM.GAMES[key] || {};
+    h += '<p class="small-note">세팅 요약: ' + n + '명' + (n < pgG.min ? ' · ⚠️ 최소 ' + pgG.min + '명 — 🤖 AI 봇을 채워 주세요' : '') + ' · ' + (mode === 'speed' ? '⚡ 스피드전' : '👑 클래식') + ' · ' + esc(pgInfo.desc || '') + '</p>';
   } else if (key === 'yacht') {
     h += '<p class="small-note">세팅 요약: ' + n + '명 순차 진행 · 5주사위 × 최대 3굴림 · 12라운드 · 상단 63점↑ 보너스 +35' + (mode === 'classic' ? ' · 정통 점수표(풀하우스 25·S 30·L 40·추가 야추 +100)' : '') + '</p>';
   } else if (key === 'gems') {
@@ -1001,7 +1024,9 @@ function viewGame() {
     sheriffbag: viewSheriffBag, boomcat: viewBoomCat, robo77: viewRobo,
     janggi: viewJanggi, baduk: viewBaduk, shogi: viewShogi, skull: viewSkull, nothanks: viewNoThanks,
     holdem: viewHoldem, avalon: viewAvalon, mafia: viewMafia, insider: viewInsider, themind: viewTheMind, wordpack: viewWordpack } ;
-  h += views[gk](room, ps, seat);
+  if (views[gk]) h += views[gk](room, ps, seat);
+  else if (window.BH_PLUGIN_VIEW && BH_PLUGIN_VIEW.has(gk)) h += BH_PLUGIN_VIEW.render(room, ps, seat);
+  else h += '<div class="screen-note">이 게임의 화면을 준비 중이에요.</div>';
   return h;
 }
 function pillsHtml(room, activeSeat, extraFor) {
@@ -4283,6 +4308,8 @@ function onClick(e) {
     sfx('tap'); render(); return;
   }
   if (!room || !me || !App.joined) return;
+  /* ---- 독립 플러그인 게임 화면(plugin-view.js) 액션 ---- */
+  if (actName === 'pv') { if (window.BH_PLUGIN_VIEW) BH_PLUGIN_VIEW.onClick(el); return; }
 
   /* ---- lobby ---- */
   if (actName === 'toggleReady') {
@@ -5092,6 +5119,7 @@ function boot() {
   BHTransport.init().then(function (info) {
     App.mode = info.mode; App.modeLabel = info.label; App.modeDetail = info.detail;
     App.booted = true;
+    paintDynamicCounts();
     if (App.enter.code) {
       enterRoomFlow(App.enter.code);
     } else {
