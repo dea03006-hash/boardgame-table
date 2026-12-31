@@ -1469,15 +1469,136 @@
     };
   })();
 
+  /* =====================================================================
+     FIREBASE RTDB 안전 복원 — RTDB 는 null·빈 배열을 지우고, 중간이 빈 배열은
+     객체로 돌려준다. 저장 후 다시 읽은 state 도 항상 같은 모양이 되도록
+     누락된 필드를 기본값으로 채워 새 상태를 돌려준다 (순수 함수).
+     ===================================================================== */
+  function numArr(x) {
+    if (x == null) return [];
+    if (Array.isArray(x)) return x.slice();
+    var out = [], ks = Object.keys(x).map(Number).sort(function (a, b) { return a - b; });
+    for (var i = 0; i < ks.length; i++) out.push(x[ks[i]]);
+    return out;
+  }
+  function strArr(x) {
+    if (x == null) return [];
+    if (Array.isArray(x)) return x.slice();
+    var out = [], ks = Object.keys(x).map(Number).sort(function (a, b) { return a - b; });
+    for (var i = 0; i < ks.length; i++) out.push(x[ks[i]]);
+    return out;
+  }
+  function arrOfArr(x) {
+    if (x == null) return [];
+    var out = [], ks, i;
+    if (Array.isArray(x)) { for (i = 0; i < x.length; i++) if (x[i]) out.push(numArr(x[i])); return out; }
+    ks = Object.keys(x).map(Number).sort(function (a, b) { return a - b; });
+    for (i = 0; i < ks.length; i++) if (x[ks[i]]) out.push(numArr(x[ks[i]]));
+    return out;
+  }
+  function fillArr(x, n, fn) {
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var v = (x != null && x[i] != null) ? x[i] : undefined;
+      out.push(v !== undefined ? v : fn(i));
+    }
+    return out;
+  }
+  function normalizeWorldTrip(s) {
+    if (!s) return s;
+    var n = s.n || 1;
+    s.money = fillArr(s.money, n, function () { return 100; });
+    s.pos = fillArr(s.pos, n, function () { return 0; });
+    s.jail = fillArr(s.jail, n, function () { return 0; });
+    s.escCards = fillArr(s.escCards, n, function () { return 0; });
+    s.out = fillArr(s.out, n, function () { return false; }).map(function (b) { return !!b; });
+    s.owner = fillArr(s.owner, 28, function () { return -1; });
+    s.level = fillArr(s.level, 28, function () { return 0; });
+    s.landmark = fillArr(s.landmark, 28, function () { return false; }).map(function (b) { return !!b; });
+    s.log = strArr(s.log);
+    s.dice = s.dice || null; s.lastLanding = s.lastLanding || null; s.lastCard = s.lastCard || null;
+    if (s.festivalSeat == null) s.festivalSeat = -1;
+    if (s.doubles == null) s.doubles = 0;
+    s.extraRoll = !!s.extraRoll;
+    if (s.round == null) s.round = 1;
+    if (s.turnCount == null) s.turnCount = 0;
+    if (s.maxRounds == null) s.maxRounds = 15;
+    s.result = s.result || null;
+    if (s.notice == null) s.notice = '';
+    if (s.seq == null) s.seq = 0;
+    if (s.turn == null) s.turn = 0;
+    if (!s.phase) s.phase = 'roll';
+    s.over = !!s.over;
+    return s;
+  }
+  function normalizeTileMeld(s) {
+    if (!s) return s;
+    var n = s.n || 1;
+    s.deck = numArr(s.deck);
+    s.hands = fillArr(s.hands, n, function () { return []; }).map(function (h) { return numArr(h); });
+    s.table = arrOfArr(s.table);
+    s.initialDone = fillArr(s.initialDone, n, function () { return false; }).map(function (b) { return !!b; });
+    s.log = strArr(s.log);
+    s.result = s.result || null;
+    s.lastConfirm = s.lastConfirm || null;
+    if (s.turn == null) s.turn = 0;
+    if (s.seq == null) s.seq = 0;
+    if (s.notice == null) s.notice = '';
+    if (!s.phase) s.phase = 'play';
+    s.over = !!s.over;
+    return s;
+  }
+  function normalizeSheriff(s) {
+    if (!s) return s;
+    var n = s.n || 1;
+    s.roles = fillArr(s.roles, n, function () { return 'outlaw'; });
+    s.alive = fillArr(s.alive, n, function () { return true; }).map(function (b) { return !!b; });
+    s.hp = fillArr(s.hp, n, function () { return 4; });
+    s.maxHp = fillArr(s.maxHp, n, function () { return 4; });
+    s.threat = fillArr(s.threat, n, function () { return 0; });
+    s.hands = fillArr(s.hands, n, function () { return []; }).map(function (h) { return numArr(h); });
+    s.equip = fillArr(s.equip, n, function () { return {}; }).map(function (e) {
+      e = e || {};
+      return {
+        weapon: e.weapon == null ? -1 : e.weapon, barrel: e.barrel == null ? -1 : e.barrel,
+        scope: e.scope == null ? -1 : e.scope, mustang: e.mustang == null ? -1 : e.mustang
+      };
+    });
+    s.inFront = fillArr(s.inFront, n, function () { return []; }).map(function (f) { return numArr(f); });
+    s.deck = numArr(s.deck);
+    s.discard = numArr(s.discard);
+    s.log = strArr(s.log);
+    if (s.sheriffSeat == null) s.sheriffSeat = 0;
+    if (s.bangsThisTurn == null) s.bangsThisTurn = 0;
+    s.pending = s.pending || null;
+    s.result = s.result || null;
+    if (s.turn == null) s.turn = 0;
+    if (s.seq == null) s.seq = 0;
+    if (!s.phase) s.phase = 'play';
+    s.over = !!s.over;
+    return s;
+  }
+  function normalizeGameState(gameKey, state) {
+    if (!state) return state;
+    var c = clone(state);
+    if (gameKey === 'worldtrip') return normalizeWorldTrip(c);
+    if (gameKey === 'tilemeld') return normalizeTileMeld(c);
+    if (gameKey === 'sheriff') return normalizeSheriff(c);
+    return c;
+  }
+
   /* ---- export + projection dispatch ---- */
   BH.WorldTrip = WorldTrip;
   BH.TileMeld = TileMeld;
   BH.Sheriff = Sheriff;
+  BH.normalizeGameState = normalizeGameState;
+  BH.NORMALIZE_KEYS = ['worldtrip', 'tilemeld', 'sheriff'];
 
   var baseProject = BH.projectForPlayer;
   BH.projectForPlayer = function (gameKey, state, seat) {
     if (!state) return null;
     if (typeof seat !== 'number' || isNaN(seat)) seat = -1;
+    if (gameKey === 'worldtrip' || gameKey === 'tilemeld' || gameKey === 'sheriff') state = normalizeGameState(gameKey, state);
     var pj;
     if (gameKey === 'worldtrip') { pj = WorldTrip.projectForPlayer(clone(state), state, seat); pj.viewer = seat; return pj; }
     if (gameKey === 'tilemeld') { pj = TileMeld.projectForPlayer(clone(state), state, seat); pj.viewer = seat; return pj; }

@@ -3187,7 +3187,7 @@ function onClick(e) {
   if (actName === 'tmTap') {
     var tz = el.getAttribute('data-z'), tid = +el.getAttribute('data-id'), ts = +el.getAttribute('data-s');
     if (!App.ui.tm) {
-      var rawT = room.state;
+      var rawT = BH.normalizeGameState ? BH.normalizeGameState('tilemeld', room.state) : room.state;
       if (rawT.turn !== seat || rawT.over) return;
       App.ui.tm = { table: JSON.parse(JSON.stringify(rawT.table)), hand: rawT.hands[seat].slice(), taken: [], sel: [], focus: -1 };
     }
@@ -3303,7 +3303,8 @@ function onClick(e) {
   if (actName === 'shDiscTap') {
     var did2 = +el.getAttribute('data-c');
     var di2 = App.ui.shDisc.indexOf(did2);
-    var needD = (room.state.hands[seat] || []).length - Math.max(0, room.state.hp[seat]);
+    var shRaw = BH.normalizeGameState ? BH.normalizeGameState('sheriff', room.state) : room.state;
+    var needD = (shRaw.hands[seat] || []).length - Math.max(0, shRaw.hp[seat]);
     if (di2 >= 0) App.ui.shDisc.splice(di2, 1);
     else if (App.ui.shDisc.length < needD) App.ui.shDisc.push(did2);
     sfx('tap'); render(); return;

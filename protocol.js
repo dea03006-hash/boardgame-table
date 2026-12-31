@@ -473,6 +473,7 @@
     if (act.type === '__again') return again(room, actorId, rng);
     if (room.status !== 'playing' || !room.state) return fail('게임이 진행 중이 아니에요.');
     var state = room.state, key = room.gameKey;
+    if (B.normalizeGameState && (key === 'worldtrip' || key === 'tilemeld' || key === 'sheriff')) state = B.normalizeGameState(key, state);
     var seat = actorSeat(room, state, actorId);
     if (seat < 0) return fail('플레이어를 찾을 수 없어요.');
     var synth = typeof actorId === 'string' && actorId.indexOf('botseat:') === 0;
@@ -1112,6 +1113,7 @@
   function nextBotStep(room) {
     if (!room || room.status !== 'playing' || !room.state) return null;
     var B = E(), s = room.state, key = room.gameKey, bots = room.seatBots || [];
+    if (B.normalizeGameState && (key === 'worldtrip' || key === 'tilemeld' || key === 'sheriff')) s = B.normalizeGameState(key, s);
     var seatBot = function (i) { return !!bots[i]; };
     var actorFor = function (seat) {
       var p = room.players[seat];
