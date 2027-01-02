@@ -1,0 +1,801 @@
+/* =====================================================================
+   보드게임 테이블 — 🎨 테마 · 게임 분위기 · 시즌 포인트 (themes.css)
+   ---------------------------------------------------------------------
+   추가 전용(비침투적) 레이어:
+     · 유저 테마 4종  html[data-theme="wood|midnight|sage|cream"]
+     · 게임 분위기 6종 html[data-mood="noir|casino|walnut|sunset|space|botanic"]
+     · 시즌 포인트 5종 html[data-season="winter|spring|summer|autumn|holiday"]
+   기존 styles.css 뒤에 로드되며, 기존 팔레트 변수(--felt · --wood · --ivory ·
+   --ink · --amber …)만 다시 칠한다. 게임 규칙·Firebase·transport 코드는 0줄 수정.
+   모든 팔레트는 본문 텍스트 대비 WCAG 4.5:1 이상을 실측 검증했다.
+   ===================================================================== */
+
+/* ---------- PALETTES ---------- */
+/* 공통 토큰(변경 없음): 어두운 테마 공통값 + cream만 다른 값은 아래 테마 블록에서 덮어쓴다 */
+:root {
+  --felt: #1B4332;
+  --felt-dark: #143527;
+  --felt-deep: #0e281d;
+  --wood: #7F4F24;
+  --wood-light: #B08968;
+  --wood-pale: #d9b98c;
+  --ivory: #F7F3E8;
+  --ivory-2: #efe7d3;
+  --ivory-3: #e4d9bf;
+  --ink: #2B2118;
+  --ink-sub: #5b4a38;
+  --ink-dim: #7a6751;
+  --amber: #F2B544;
+  --amber-deep: #9a6414;
+  --ruby: #A93226;
+  --ruby-deep: #6d1e16;
+  --leaf: #2E9E6B;
+  --text-on-felt: #F7F3E8;
+  --text-on-felt-sub: #cfe3d6;
+  --page-bg: #143527;
+  --page-glow-1: rgba(56,122,91,.55);
+  --page-glow-2: rgba(45,108,79,.5);
+  --topbar-1: #2a5a43;
+  --topbar-2: #1B4332;
+  --topbar-text: #F7F3E8;
+  --topbar-sub: #cfe3d6;
+  --on-page: #F7F3E8;
+  --on-page-sub: #cfe3d6;
+  --accent-on-page: #F2B544;
+  --accent-on-dark: var(--amber);
+  --card-bg: #fffdf6;
+  --paper-line: #d9c9a8;
+  --paper-line-2: #c9b790;
+  --amber-edge: #7d510c;
+  --amber-shadow: #8a5a12;
+  --cta-1: #23895C;
+  --cta-2: #1A6B47;
+  --badge-bg: rgba(247,243,232,.14);
+  --badge-border: rgba(247,243,232,.28);
+  --badge-text: #cfe3d6;
+  --badge-ok-bg: rgba(46,158,107,.35);
+  --badge-ok-border: #7fe0b0;
+  --badge-ok-text: #e8fff4;
+  --badge-local-bg: rgba(242,181,68,.22);
+  --badge-local-border: rgba(242,181,68,.6);
+  --badge-local-text: #ffe7b8;
+}
+
+/* === THEME: 🪵 우드 클래식 — 다크 월넛/에스프레소 + 황동 골드 === */
+html[data-theme="wood"] {
+  --felt: #3A2416;
+  --felt-dark: #24160D;
+  --felt-deep: #1A0F09;
+  --wood: #7A4A20;
+  --wood-light: #C08A52;
+  --wood-pale: #E0C193;
+  --ivory: #F6ECD9;
+  --ivory-2: #EDE0C6;
+  --ivory-3: #DFCEAC;
+  --ink: #2A1B10;
+  --ink-sub: #5B4331;
+  --ink-dim: #6F5540;
+  --amber: #E3B24A;
+  --amber-deep: #8A5E12;
+  --ruby: #A93226;
+  --ruby-deep: #6D1E16;
+  --leaf: #3F9E72;
+  --text-on-felt: #F8EFDD;
+  --text-on-felt-sub: #DCC6A4;
+  --page-bg: #22140C;
+  --page-glow-1: rgba(150,96,48,.42);
+  --page-glow-2: rgba(110,66,30,.36);
+  --topbar-1: #4A2E1B;
+  --topbar-2: #3A2416;
+  --topbar-text: #F8EFDD;
+  --topbar-sub: #DCC6A4;
+  --on-page: #F8EFDD;
+  --on-page-sub: #DCC6A4;
+  --accent-on-page: #E3B24A;
+  --card-bg: #FCF4E4;
+  --paper-line: #D8C39E;
+  --paper-line-2: #C6AB7E;
+  --amber-edge: #8A5E12;
+  --amber-shadow: #6E4A0C;
+  --cta-1: #2F6B47;
+  --cta-2: #24573A;
+}
+
+/* === THEME: 🌙 미드나잇 네온 — 딥 차콜/네이비 + 시안·바이올렛 === */
+html[data-theme="midnight"] {
+  --felt: #1B2440;
+  --felt-dark: #0F1526;
+  --felt-deep: #090D1A;
+  --wood: #3C527E;
+  --wood-light: #6F86B8;
+  --wood-pale: #A9BBDF;
+  --ivory: #DDE2EE;
+  --ivory-2: #CFD5E4;
+  --ivory-3: #BCC5D8;
+  --ink: #1A1F30;
+  --ink-sub: #3C4560;
+  --ink-dim: #4E5876;
+  --amber: #6FE0F0;
+  --amber-deep: #17596B;
+  --ruby: #6535CC;
+  --ruby-deep: #45208F;
+  --leaf: #1F9884;
+  --text-on-felt: #E7ECF8;
+  --text-on-felt-sub: #AAB7D6;
+  --page-bg: #0B1020;
+  --page-glow-1: rgba(64,160,220,.20);
+  --page-glow-2: rgba(120,80,220,.18);
+  --topbar-1: #1A2340;
+  --topbar-2: #141B33;
+  --topbar-text: #E7ECF8;
+  --topbar-sub: #AAB7D6;
+  --on-page: #E7ECF8;
+  --on-page-sub: #AAB7D6;
+  --accent-on-page: #6FE0F0;
+  --card-bg: #E9EDF6;
+  --paper-line: #AAB5CE;
+  --paper-line-2: #95A3C2;
+  --amber-edge: #1E7E92;
+  --amber-shadow: #124C5A;
+  --cta-1: #167068;
+  --cta-2: #115B57;
+}
+
+/* === THEME: 🍵 세이지 펠트 — 뮤트 카지노 그린 + 크림 카드 === */
+html[data-theme="sage"] {
+  --felt: #2C4A3C;
+  --felt-dark: #20382D;
+  --felt-deep: #182B23;
+  --wood: #6B6047;
+  --wood-light: #9EA088;
+  --wood-pale: #CACBB4;
+  --ivory: #F8F2E2;
+  --ivory-2: #EFE7D0;
+  --ivory-3: #E1D6B9;
+  --ink: #243029;
+  --ink-sub: #46554B;
+  --ink-dim: #55645A;
+  --amber: #D8B45C;
+  --amber-deep: #7A5B12;
+  --ruby: #A44A3F;
+  --ruby-deep: #6B2A22;
+  --leaf: #4E9B7A;
+  --text-on-felt: #F4EFE0;
+  --text-on-felt-sub: #C9D4C6;
+  --page-bg: #1D3229;
+  --page-glow-1: rgba(96,150,120,.30);
+  --page-glow-2: rgba(70,120,100,.26);
+  --topbar-1: #3A5C4B;
+  --topbar-2: #2C4A3C;
+  --topbar-text: #F4EFE0;
+  --topbar-sub: #C9D4C6;
+  --on-page: #F4EFE0;
+  --on-page-sub: #C9D4C6;
+  --accent-on-page: #D8B45C;
+  --card-bg: #FDF8EC;
+  --paper-line: #D6CBAF;
+  --paper-line-2: #C2B694;
+  --amber-edge: #7A5B12;
+  --amber-shadow: #5E450C;
+  --cta-1: #2B7A5C;
+  --cta-2: #216149;
+}
+
+/* === THEME: 🌸 크림 파스텔 — 밝은 종이 크림 + 코랄·슬레이트 === */
+html[data-theme="cream"] {
+  --felt: #3A4654;
+  --felt-dark: #2C3642;
+  --felt-deep: #232C36;
+  --wood: #7C5B46;
+  --wood-light: #C9A28A;
+  --wood-pale: #E7CBBA;
+  --ivory: #FDF8EC;
+  --ivory-2: #F5ECDC;
+  --ivory-3: #EADDC6;
+  --ink: #2E2A26;
+  --ink-sub: #57504A;
+  --ink-dim: #6B635C;
+  --amber: #F08268;
+  --amber-deep: #A13A28;
+  --ruby: #B23A2E;
+  --ruby-deep: #7A2119;
+  --leaf: #2F8F6A;
+  --text-on-felt: #FDF8EC;
+  --text-on-felt-sub: #C9D2DC;
+  --page-bg: #F4EBDD;
+  --page-glow-1: rgba(232,120,100,.14);
+  --page-glow-2: rgba(110,130,165,.14);
+  --topbar-1: #FFFAF0;
+  --topbar-2: #F7EEDF;
+  --topbar-text: #2E2A26;
+  --topbar-sub: #5A5450;
+  --on-page: #2E2A26;
+  --on-page-sub: #5A5450;
+  --accent-on-page: #A8432E;
+  --accent-on-dark: #F7A892;
+  --card-bg: #FFFCF2;
+  --paper-line: #DECDB8;
+  --paper-line-2: #CBB596;
+  --amber-edge: #8E2E1E;
+  --amber-shadow: #8E2E1E;
+  --cta-1: #2E8060;
+  --cta-2: #23664C;
+  --badge-bg: rgba(58,70,84,.10);
+  --badge-border: rgba(58,70,84,.35);
+  --badge-text: #2E2A26;
+  --badge-ok-bg: #DDF3E7;
+  --badge-ok-border: #2F8F6A;
+  --badge-ok-text: #1C5A42;
+  --badge-local-bg: #FDEBD8;
+  --badge-local-border: #B4692E;
+  --badge-local-text: #7A4414;
+}
+
+/* === MOOD: 🕵️ 다크 누아르 — 딥 네이비 + 크림슨/버건디 === */
+html[data-mood="noir"] {
+  --felt: #1E2238;
+  --felt-dark: #12152A;
+  --felt-deep: #0B0D1C;
+  --wood: #7A2E3A;
+  --wood-light: #C45A6A;
+  --wood-pale: #E5A8B0;
+  --ivory: #F4EEF0;
+  --ivory-2: #EAE1E5;
+  --ivory-3: #DBCFD4;
+  --ink: #241C22;
+  --ink-sub: #554550;
+  --ink-dim: #6B5A63;
+  --amber: #E6B357;
+  --amber-deep: #8C5A12;
+  --ruby: #B03A48;
+  --ruby-deep: #73202C;
+  --leaf: #3E9E7A;
+  --text-on-felt: #F5EFF1;
+  --text-on-felt-sub: #C6BDD6;
+  --page-bg: #0E1122;
+  --page-glow-1: rgba(130,50,90,.35);
+  --page-glow-2: rgba(45,60,130,.35);
+  --topbar-1: #262B4A;
+  --topbar-2: #1E2238;
+  --topbar-text: #F5EFF1;
+  --topbar-sub: #C6BDD6;
+  --on-page: #F5EFF1;
+  --on-page-sub: #C6BDD6;
+  --accent-on-page: #E6B357;
+  --card-bg: #FAF5F6;
+  --paper-line: #D2C2C8;
+  --paper-line-2: #BFA9B2;
+  --amber-edge: #8C5A12;
+  --amber-shadow: #68410A;
+  --cta-1: #2F6E63;
+  --cta-2: #23544D;
+}
+
+/* === MOOD: ♠️ 에메랄드 펠트 — 에메랄드 그린 + 골드 === */
+html[data-mood="casino"] {
+  --felt: #14523D;
+  --felt-dark: #0D3B2C;
+  --felt-deep: #082A1F;
+  --wood: #7A5A20;
+  --wood-light: #C9A045;
+  --wood-pale: #E6C987;
+  --ivory: #F6F1E2;
+  --ivory-2: #ECE4CE;
+  --ivory-3: #DED2B3;
+  --ink: #1F2A24;
+  --ink-sub: #4A574F;
+  --ink-dim: #586459;
+  --amber: #E8B84A;
+  --amber-deep: #865A10;
+  --ruby: #B23A32;
+  --ruby-deep: #74211B;
+  --leaf: #3FA372;
+  --text-on-felt: #F5F1E4;
+  --text-on-felt-sub: #C4D9CC;
+  --page-bg: #0C3427;
+  --page-glow-1: rgba(38,140,104,.42);
+  --page-glow-2: rgba(28,110,80,.35);
+  --topbar-1: #1D674C;
+  --topbar-2: #14523D;
+  --topbar-text: #F5F1E4;
+  --topbar-sub: #C4D9CC;
+  --on-page: #F5F1E4;
+  --on-page-sub: #C4D9CC;
+  --accent-on-page: #E8B84A;
+  --card-bg: #FCF8EC;
+  --paper-line: #D6C9A8;
+  --paper-line-2: #C2B188;
+  --amber-edge: #865A10;
+  --amber-shadow: #64420A;
+  --cta-1: #207A4D;
+  --cta-2: #18603D;
+}
+
+/* === MOOD: ♟️ 월넛 & 아이보리 — 원목 브라운 + 아이보리 === */
+html[data-mood="walnut"] {
+  --felt: #3B2A1E;
+  --felt-dark: #261A12;
+  --felt-deep: #1A110B;
+  --wood: #7E5430;
+  --wood-light: #C69B6D;
+  --wood-pale: #E2C69E;
+  --ivory: #F7F0E0;
+  --ivory-2: #EEE3CC;
+  --ivory-3: #E0D1B2;
+  --ink: #2A1E14;
+  --ink-sub: #574533;
+  --ink-dim: #6C5843;
+  --amber: #DFAE58;
+  --amber-deep: #85590F;
+  --ruby: #A83A2E;
+  --ruby-deep: #6E221A;
+  --leaf: #3F9868;
+  --text-on-felt: #F7F0E0;
+  --text-on-felt-sub: #D8C7AC;
+  --page-bg: #241810;
+  --page-glow-1: rgba(140,96,56,.38);
+  --page-glow-2: rgba(96,64,36,.34);
+  --topbar-1: #4E3725;
+  --topbar-2: #3B2A1E;
+  --topbar-text: #F7F0E0;
+  --topbar-sub: #D8C7AC;
+  --on-page: #F7F0E0;
+  --on-page-sub: #D8C7AC;
+  --accent-on-page: #DFAE58;
+  --card-bg: #FDF6E7;
+  --paper-line: #D9C6A2;
+  --paper-line-2: #C6AE82;
+  --amber-edge: #85590F;
+  --amber-shadow: #63410A;
+  --cta-1: #35734F;
+  --cta-2: #285A3E;
+}
+
+/* === MOOD: 🌇 선셋 팝 — 코랄·머스타드·딥퍼플 === */
+html[data-mood="sunset"] {
+  --felt: #35203F;
+  --felt-dark: #24152C;
+  --felt-deep: #180D1F;
+  --wood: #A34A36;
+  --wood-light: #E58F6B;
+  --wood-pale: #F3C3A4;
+  --ivory: #FBF0E4;
+  --ivory-2: #F4E3CD;
+  --ivory-3: #E9D2B4;
+  --ink: #3A2230;
+  --ink-sub: #64465A;
+  --ink-dim: #785C6C;
+  --amber: #E9A83A;
+  --amber-deep: #8B5710;
+  --ruby: #A83752;
+  --ruby-deep: #6E1E33;
+  --leaf: #3F9C7A;
+  --text-on-felt: #FBF0E4;
+  --text-on-felt-sub: #E2C9DA;
+  --page-bg: #271730;
+  --page-glow-1: rgba(190,90,110,.34);
+  --page-glow-2: rgba(200,120,60,.30);
+  --topbar-1: #4A2C55;
+  --topbar-2: #35203F;
+  --topbar-text: #FBF0E4;
+  --topbar-sub: #E2C9DA;
+  --on-page: #FBF0E4;
+  --on-page-sub: #E2C9DA;
+  --accent-on-page: #E9A83A;
+  --card-bg: #FFF7EE;
+  --paper-line: #DEC6AE;
+  --paper-line-2: #CBAD90;
+  --amber-edge: #8B5710;
+  --amber-shadow: #683F0A;
+  --cta-1: #24766B;
+  --cta-2: #1B5C54;
+}
+
+/* === MOOD: 🚀 딥 스페이스 — 인디고·딥블루 + 시안 === */
+html[data-mood="space"] {
+  --felt: #1B1B4B;
+  --felt-dark: #11113A;
+  --felt-deep: #0A0A26;
+  --wood: #3D4C8C;
+  --wood-light: #6C7FD0;
+  --wood-pale: #A9B8F0;
+  --ivory: #EAEFFA;
+  --ivory-2: #DCE3F4;
+  --ivory-3: #C7D1EA;
+  --ink: #181C3A;
+  --ink-sub: #3C4370;
+  --ink-dim: #525A88;
+  --amber: #5FD8F0;
+  --amber-deep: #1B6A82;
+  --ruby: #7A4BD8;
+  --ruby-deep: #4B2A94;
+  --leaf: #1F9A8C;
+  --text-on-felt: #E8EDFF;
+  --text-on-felt-sub: #A9B4E0;
+  --page-bg: #0C0D2A;
+  --page-glow-1: rgba(70,80,210,.38);
+  --page-glow-2: rgba(20,120,180,.30);
+  --topbar-1: #27275F;
+  --topbar-2: #1B1B4B;
+  --topbar-text: #E8EDFF;
+  --topbar-sub: #A9B4E0;
+  --on-page: #E8EDFF;
+  --on-page-sub: #A9B4E0;
+  --accent-on-page: #5FD8F0;
+  --card-bg: #F2F5FD;
+  --paper-line: #B8C2DE;
+  --paper-line-2: #A2AED0;
+  --amber-edge: #1B6A82;
+  --amber-shadow: #104A5C;
+  --cta-1: #1C6C7E;
+  --cta-2: #155564;
+}
+
+/* === MOOD: 🌿 보타닉 포레스트 — 딥 포레스트 그린 + 테라코타/크림 === */
+html[data-mood="botanic"] {
+  --felt: #1E4030;
+  --felt-dark: #143024;
+  --felt-deep: #0D221A;
+  --wood: #8E5032;
+  --wood-light: #D08A62;
+  --wood-pale: #EDBE9F;
+  --ivory: #F7F2E3;
+  --ivory-2: #EDE5CF;
+  --ivory-3: #DFD3B7;
+  --ink: #22302A;
+  --ink-sub: #47564D;
+  --ink-dim: #56655B;
+  --amber: #E3B052;
+  --amber-deep: #855A10;
+  --ruby: #A83A32;
+  --ruby-deep: #6E221C;
+  --leaf: #4FA477;
+  --text-on-felt: #F5F1E3;
+  --text-on-felt-sub: #C6D7C8;
+  --page-bg: #102A1F;
+  --page-glow-1: rgba(60,130,96,.34);
+  --page-glow-2: rgba(40,100,76,.30);
+  --topbar-1: #2B5A44;
+  --topbar-2: #1E4030;
+  --topbar-text: #F5F1E3;
+  --topbar-sub: #C6D7C8;
+  --on-page: #F5F1E3;
+  --on-page-sub: #C6D7C8;
+  --accent-on-page: #E3B052;
+  --card-bg: #FDF8EB;
+  --paper-line: #D6CBAD;
+  --paper-line-2: #C3B592;
+  --amber-edge: #855A10;
+  --amber-shadow: #63410A;
+  --cta-1: #2E7A50;
+  --cta-2: #235E3D;
+}
+
+/* =====================================================================
+   TABLE THEMES · GAME MOODS · SEASONAL ACCENTS  (non-invasive UI layer)
+   ---------------------------------------------------------------------
+   Loaded AFTER styles.css. It never edits game code or Firebase code;
+   it only re-tints the table environment through the existing palette
+   custom properties (--felt / --wood / --ivory / --ink / --amber …).
+
+   Invariants kept for every theme & mood so all 100 game views stay readable:
+     · --felt*   always a DARK surface (btn.dark, tab on, yval …)
+     · --ivory*  always LIGHT paper      · --ink* always DARK text on paper
+     · --wood    dark enough to read on paper (word-card topic, rc-num …)
+     · --amber   bright accent (bg with #2a1a05 text + text on dark boxes)
+   Every combination was contrast-checked (WCAG ≥ 4.5:1 on body text).
+   ===================================================================== */
+
+/* ---------- 0. extra tokens for the theme layer ---------- */
+:root {
+  --tb-btn-bg: rgba(247,243,232,.08);
+  --tb-btn-bg-on: rgba(242,181,68,.24);
+  --pop-bg: #FBF6EA;
+  --pop-text: #2B2118;
+  --pop-sub: #5b4a38;
+  --pop-line: #d9c9a8;
+  --pop-hover: #f3ecd9;
+  --pop-on: #ffe9b3;
+  --pop-on-border: #8a5a12;
+  --season-glow: linear-gradient(transparent, transparent);
+  --season-flake: #DCEBFF;
+}
+html[data-theme="cream"] {
+  --tb-btn-bg: rgba(46,42,38,.06);
+  --tb-btn-bg-on: rgba(240,130,104,.24);
+  --pop-bg: #FFFCF4;
+  --pop-text: #2E2A26;
+  --pop-sub: #57504A;
+  --pop-line: #DECDB8;
+  --pop-hover: #F5ECDC;
+  --pop-on: #FDE3D6;
+  --pop-on-border: #B84E35;
+}
+
+/* ---------- 1. page / table surface ---------- */
+html, body { background: var(--page-bg); color: var(--on-page); }
+body {
+  background-color: var(--page-bg);
+  background-image:
+    var(--season-glow),
+    radial-gradient(circle at 18% 0%, var(--page-glow-1) 0, transparent 55%),
+    radial-gradient(circle at 92% 100%, var(--page-glow-2) 0, transparent 50%),
+    repeating-linear-gradient(45deg, rgba(255,255,255,.012) 0 2px, transparent 2px 4px);
+  /* background-attachment: fixed는 iOS Safari·인앱 WebView에서 스크롤 버벅임을 유발해 쓰지 않는다 */
+}
+
+/* ---------- 2. topbar ---------- */
+.topbar {
+  background: linear-gradient(180deg, var(--topbar-1) 0%, var(--topbar-2) 100%);
+  border-bottom-color: var(--wood);
+  box-shadow: 0 2px 0 var(--wood-light), 0 6px 14px rgba(0,0,0,.35);
+}
+.brand h1, .sfx-btn { color: var(--topbar-text); }
+.brand small { color: var(--topbar-sub); }
+.sfx-btn { border-color: var(--wood-light); }
+.mode-badge { background: var(--badge-bg); border-color: var(--badge-border); color: var(--badge-text); }
+.mode-badge.firebase { background: var(--badge-ok-bg); border-color: var(--badge-ok-border); color: var(--badge-ok-text); }
+.mode-badge.local { background: var(--badge-local-bg); border-color: var(--badge-local-border); color: var(--badge-local-text); }
+.room-chip { border-color: var(--amber-edge); }
+
+/* ---------- 3. page-level text & accents (outside paper panels) ---------- */
+.hero-q, .gv-head .gv-title { color: var(--on-page); }
+.home-hero p, .spectator-note, .felt-note, .wt-wait, .hm-p-chips { color: var(--on-page-sub); }
+.wait-note { color: var(--on-page-sub); }
+.panel .wait-note { color: var(--ink-sub); }
+.curtain .felt-note { color: var(--text-on-felt-sub); }
+.link-btn.felt, .count-hint b { color: var(--accent-on-page); }
+.screen-note { background: var(--felt-deep); border-color: var(--wood-light); color: var(--text-on-felt); }
+.screen-note b { color: var(--accent-on-dark); }
+
+/* ---------- 4. paper cohesion (panels / cards / inputs stay light paper) ---------- */
+.panel { background: var(--ivory); border-color: var(--paper-line); }
+.gcard { background: var(--card-bg); border-color: var(--paper-line); box-shadow: 0 3px 0 var(--paper-line-2); }
+.gcard-main:active { background: var(--ivory-2); }
+.input, .prow { background: var(--card-bg); border-color: var(--paper-line); }
+.btn.amber { border-color: var(--amber-edge); box-shadow: 0 3px 0 var(--amber-shadow); }
+.btn.amber:active { box-shadow: 0 1px 0 var(--amber-shadow); }
+.chip.on, .ppill.on { border-color: var(--amber-edge); }
+.gcard-cta.bots { border-color: var(--amber-edge); box-shadow: 0 2px 0 var(--amber-shadow); }
+.gv-mode-badge { background: var(--amber-deep); } /* 흰 11px 라벨: 기존 3.64:1 → 6:1 이상으로 보정 */
+.gcard-tag { color: #2a1a05; } /* 10.5px 인원 태그: 코랄 앰버 위 #5d3c0d 3.82:1 → 6.5:1 */
+.pv-seat-head { color: var(--ink); } /* 플러그인 뷰 좌석 머리말: 페이지 글자색(밝음) 상속으로 종이 위 1.05:1이던 기존 문제 보정 */
+.panel .link-btn.felt { color: var(--amber-deep); } /* 밝은 종이 패널 안 늑대인간 '추천 세팅으로' — 앰버 위 1.2~1.7:1이던 기존 문제 보정 */
+.panel .ppill:not(.on) { background: var(--felt); border-color: var(--felt-deep); color: var(--ivory); } /* 초대/입장 패널의 참가자 칩 */
+.ca-dice .small-note { color: var(--text-on-felt-sub); } /* 어두운 카지노 박스 위 ink-dim 2.1:1 보정 */
+/* cream은 페이지가 밝아서, 원래 '어두운 테이블 위 흰 글자' 전제로 만들어진 게임 요소를 종이 위에서 읽히게 보정 */
+html[data-theme="cream"]:not([data-mood]) .gv-head .btn.ghost { color: var(--on-page); border-color: var(--wood); }
+html[data-theme="cream"]:not([data-mood]) :is(.ppill:not(.on), .my-role-tag, .place-chip, .hm-tag.off) { background: var(--felt); border-color: var(--felt-deep); color: var(--ivory); }
+html[data-theme="cream"] .mode-badge.reconnecting { background: #FBE2DE; border-color: #B23A2E; color: #7A2119; }
+.btn.bot-quick {
+  background: linear-gradient(180deg, var(--cta-1) 0%, var(--cta-2) 100%);
+  border-color: var(--cta-2);
+  color: #ffffff;
+  box-shadow: 0 3px 0 var(--cta-2);
+}
+.btn.bot-quick:active { box-shadow: 0 1px 0 var(--cta-2); }
+
+/* cream is a light table — soften shadows so it reads as daylight paper */
+html[data-theme="cream"] .panel { box-shadow: 0 4px 0 var(--wood), 0 8px 18px rgba(90,70,50,.16); }
+html[data-theme="cream"] .topbar { box-shadow: 0 2px 0 var(--wood-light), 0 4px 10px rgba(90,70,50,.16); }
+
+/* =====================================================================
+   5. 🎨 theme button (injected into .top-right of the topbar)
+   ===================================================================== */
+#bh-theme-btn {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch, 44px);
+  min-height: var(--touch, 44px);
+  padding: 0;
+  border-radius: 12px;
+  border: 2px solid var(--wood-light);
+  background: var(--tb-btn-bg);
+  color: var(--topbar-text);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#bh-theme-btn::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bh-theme-dot, #E3B24A);
+  border: 1.5px solid rgba(0,0,0,.4);
+  pointer-events: none;
+}
+#bh-theme-btn:active { transform: translateY(1px); }
+#bh-theme-btn[aria-expanded="true"] { background: var(--tb-btn-bg-on); border-color: var(--amber); }
+#bh-theme-btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* =====================================================================
+   6. 🎨 theme popover (fixed — never clipped by the sticky topbar)
+   ===================================================================== */
+#bh-theme-pop {
+  position: fixed;
+  top: 64px;
+  right: 10px;
+  width: min(340px, calc(100vw - 20px));
+  max-height: calc(100vh - 76px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  z-index: 70;
+  background: var(--pop-bg);
+  color: var(--pop-text);
+  border: 2px solid var(--pop-line);
+  border-radius: 16px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.45), 0 3px 0 var(--wood);
+  padding: 12px;
+  text-align: left;
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  line-height: 1.35;
+}
+#bh-theme-pop[hidden] { display: none !important; }
+.bh-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.bh-pop-head b { font-family: "Jua", Pretendard, sans-serif; font-weight: 400; font-size: 18px; color: var(--pop-text); }
+.bh-pop-close {
+  flex: 0 0 auto; width: 34px; height: 34px; min-height: 0; padding: 0;
+  border-radius: 10px; border: 1.5px solid var(--pop-line); background: transparent;
+  color: var(--pop-sub); font-size: 14px; font-weight: 800; line-height: 1;
+}
+.bh-pop-close:focus-visible { outline: 2px solid var(--pop-on-border); outline-offset: 2px; }
+.bh-pop-sec { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--pop-line); }
+.bh-pop-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.bh-pop-label span { font-size: 13px; font-weight: 800; color: var(--pop-text); }
+.bh-pop-label small { font-size: 11px; font-weight: 700; color: var(--pop-sub); }
+.bh-theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.bh-theme-opt {
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+  min-height: 66px; min-width: 0; padding: 0 0 7px; overflow: hidden;
+  border-radius: 12px; border: 2px solid var(--pop-line); background: var(--pop-bg);
+  color: var(--pop-text); text-align: left; cursor: pointer;
+}
+.bh-theme-opt:active { transform: translateY(1px); }
+.bh-theme-opt:focus-visible { outline: 2px solid var(--pop-on-border); outline-offset: 2px; }
+.bh-theme-opt .bh-sw { display: block; height: 11px; margin: 0 0 4px; border-bottom: 1.5px solid rgba(0,0,0,.18); }
+.bh-theme-opt b { padding: 0 8px; font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bh-theme-opt small { padding: 0 8px; font-size: 10px; font-weight: 700; color: var(--pop-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bh-theme-opt.on { border-color: var(--pop-on-border); background: var(--pop-on); box-shadow: 0 0 0 1px var(--pop-on-border) inset; }
+.bh-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+.bh-row-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.bh-row-txt b { font-size: 13px; font-weight: 800; color: var(--pop-text); }
+.bh-row-txt small { font-size: 11px; font-weight: 600; color: var(--pop-sub); line-height: 1.35; }
+.bh-switch { position: relative; flex: 0 0 48px; width: 48px; height: 28px; }
+.bh-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.bh-switch i { position: absolute; inset: 0; border-radius: 999px; background: #bfb49c; transition: background .15s ease; pointer-events: none; }
+.bh-switch i::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: transform .15s ease;
+}
+.bh-switch input:checked + i { background: #2E8B6E; }
+.bh-switch input:checked + i::after { transform: translateX(20px); }
+.bh-switch input:focus-visible + i { outline: 2px solid var(--pop-on-border); outline-offset: 2px; }
+.bh-select-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; }
+.bh-select-row label { font-size: 12px; font-weight: 800; color: var(--pop-text); }
+.bh-select-row select {
+  flex: 1 1 auto; min-width: 0; max-width: 190px; height: 38px; padding: 0 8px;
+  border-radius: 10px; border: 2px solid var(--pop-line); background: var(--pop-bg); color: var(--pop-text);
+  font-weight: 700; font-size: 12.5px;
+}
+.bh-select-row select:disabled { opacity: .45; }
+.bh-select-row select:focus-visible { outline: 2px solid var(--pop-on-border); outline-offset: 1px; }
+.bh-pop-hint { margin: 7px 0 0; font-size: 11px; font-weight: 600; color: var(--pop-sub); line-height: 1.4; }
+.bh-pop-status { margin-top: 10px; padding: 7px 9px; border-radius: 10px; background: var(--pop-hover); border: 1px solid var(--pop-line); }
+.bh-season-badge {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 7px;
+  border-radius: 999px; background: #FBE7B5; color: #5A3D08; border: 1px solid #D9B25A;
+  font-size: 10.5px; font-weight: 800; white-space: nowrap; vertical-align: 1px;
+}
+
+/* =====================================================================
+   7. ✨ seasonal accents — pure CSS, pointer-events none, behind content
+   ===================================================================== */
+#app { position: relative; z-index: 2; }
+
+#bh-season-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;                 /* behind #app (z-index 2): cards / buttons are never covered */
+  pointer-events: none;       /* zero click interference */
+  overflow: hidden;
+}
+#bh-season-layer span {
+  position: absolute;
+  top: -28px;
+  line-height: 1;
+  color: var(--season-flake);
+  opacity: .5;
+  text-shadow: 0 0 5px rgba(0,0,0,.25);
+  animation: bh-drift var(--dur, 20s) linear infinite;
+  animation-delay: var(--dl, 0s);
+}
+@keyframes bh-drift {
+  0%   { transform: translate3d(0, -12vh, 0) rotate(0deg); }
+  50%  { transform: translate3d(var(--sway, 16px), 48vh, 0) rotate(180deg); }
+  100% { transform: translate3d(0, 112vh, 0) rotate(360deg); }
+}
+
+/* season tints — added as the first background layer of body */
+html[data-season="winter"] {
+  --season-glow: radial-gradient(circle at 50% -12%, rgba(150,190,255,.20) 0, transparent 46%),
+                 radial-gradient(circle at 50% 104%, rgba(233,196,106,.12) 0, transparent 42%);
+  --season-flake: #DCEBFF;
+}
+html[data-season="spring"] {
+  --season-glow: radial-gradient(circle at 14% 0%, rgba(255,170,200,.22) 0, transparent 48%),
+                 radial-gradient(circle at 86% 104%, rgba(170,220,170,.16) 0, transparent 44%);
+  --season-flake: #F2A6C2;
+}
+html[data-season="summer"] {
+  --season-glow: radial-gradient(circle at 12% 0%, rgba(120,230,210,.20) 0, transparent 50%),
+                 radial-gradient(circle at 90% 104%, rgba(110,190,240,.16) 0, transparent 46%);
+  --season-flake: #8FE4D6;
+}
+html[data-season="autumn"] {
+  --season-glow: radial-gradient(circle at 14% 0%, rgba(240,160,70,.22) 0, transparent 48%),
+                 radial-gradient(circle at 88% 104%, rgba(190,90,50,.18) 0, transparent 46%);
+  --season-flake: #F0B060;
+}
+html[data-season="holiday"] {
+  --season-glow: radial-gradient(circle at 50% -10%, rgba(240,200,110,.20) 0, transparent 46%),
+                 radial-gradient(circle at 50% 104%, rgba(60,170,110,.18) 0, transparent 46%);
+  --season-flake: #F3D27A;
+}
+
+/* seasonal top hairline (winter = 신정 골드 라인, holiday = 골드·그린) */
+html[data-season="winter"] .topbar { box-shadow: inset 0 2px 0 rgba(240,205,120,.85), 0 2px 0 var(--wood-light), 0 6px 14px rgba(0,0,0,.35); }
+html[data-season="holiday"] .topbar { box-shadow: inset 0 2px 0 rgba(120,205,155,.80), 0 2px 0 var(--wood-light), 0 6px 14px rgba(0,0,0,.35); }
+html[data-season="spring"] .topbar { box-shadow: inset 0 2px 0 rgba(244,169,196,.75), 0 2px 0 var(--wood-light), 0 6px 14px rgba(0,0,0,.35); }
+html[data-season="summer"] .topbar { box-shadow: inset 0 2px 0 rgba(130,225,210,.70), 0 2px 0 var(--wood-light), 0 6px 14px rgba(0,0,0,.35); }
+html[data-season="autumn"] .topbar { box-shadow: inset 0 2px 0 rgba(240,160,70,.75), 0 2px 0 var(--wood-light), 0 6px 14px rgba(0,0,0,.35); }
+html[data-season="winter"] .topbar::after,
+html[data-season="holiday"] .topbar::after {
+  content: '';
+  position: absolute; left: 0; right: 0; bottom: -5px; height: 5px;
+  background: linear-gradient(90deg, transparent, rgba(240,205,120,.85) 18%, rgba(255,235,170,.95) 50%, rgba(240,205,120,.85) 82%, transparent);
+  opacity: .55;
+  pointer-events: none;
+}
+html[data-season="autumn"] #bh-season-layer span,
+html[data-season="holiday"] #bh-season-layer span { opacity: .40; }
+
+/* reduced motion: no drifting, no transitions — flakes stay as still corner accents */
+html.bh-tab-hidden #bh-season-layer span { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  #bh-season-layer span { animation: none !important; }
+  #bh-season-layer span:nth-child(1) { transform: translateY(20vh); }
+  #bh-season-layer span:nth-child(2) { transform: translateY(48vh); }
+  #bh-season-layer span:nth-child(3) { transform: translateY(74vh); }
+  #bh-season-layer span:nth-child(4) { transform: translateY(36vh); }
+  #bh-season-layer span:nth-child(5) { transform: translateY(88vh); }
+  .bh-switch i, .bh-switch i::after { transition: none; }
+}
+
+/* ---------- 8. small screens: keep the topbar on one line ---------- */
+@media (max-width: 420px) {
+  .topbar { gap: 8px; padding: 9px 12px 8px; }
+  .brand h1 { font-size: 19px; }
+  .brand small { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-right { gap: 5px; flex-wrap: nowrap; }
+  .room-chip { padding: 3px 7px; font-size: 12px; white-space: nowrap; letter-spacing: .04em; }
+  .mode-badge { white-space: nowrap; }
+  #bh-theme-pop { left: 10px; right: 10px; width: auto; }
+}
+@media (max-width: 340px) {
+  .brand small { display: none; }
+  .brand h1 { font-size: 17px; }
+}
+@media (max-width: 380px) {
+  /* 게임방·대기실에서 방코드 칩까지 붙으면 제목이 잘리므로, 그때만 일반 배지의 글자를 숨기고 점만 남긴다 (재연결 중엔 글자 유지) */
+  .topbar:has(#roomChip:not([hidden])) .mode-badge:not(.reconnecting) #modeText { display: none; }
+  .topbar:has(#roomChip:not([hidden])) .mode-badge { padding: 4px 7px; }
+}
